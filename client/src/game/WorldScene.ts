@@ -3,16 +3,18 @@ import type { MapData, MapLocation, ResourceType } from "../../../shared/mapType
 import { PLAYER_RADIUS, nearestLocation, randomSpawn, stepMovement } from "../../../shared/movement";
 
 // Milestone 2: one player walking around a theme's map.
-// The camera follows the player and shows about a quarter of the map.
+// The camera follows the player and shows about an eighth of the map.
 
-const VIEW_W = 1200; // map pixels visible across the screen
-const VIEW_H = 900;
+const VIEW_W = 850; // map pixels visible across the screen (change these two to zoom in or out)
+const VIEW_H = 636;
 const RESOURCE_TYPES: ResourceType[] = ["food", "water", "shelter", "treasure"];
+const RESOURCE_NAMES: Record<ResourceType, string> = { food: "Food", water: "Water", shelter: "Shelter", treasure: "Treasure" };
+const FONT = "Inter, system-ui, sans-serif";
 
 export interface WorldSceneOptions {
   map: MapData;
   playerName: string;
-  onNearLocation: (location: MapLocation | null) => void;
+  onNearLocation?: (location: MapLocation | null) => void;
 }
 
 export class WorldScene extends Phaser.Scene {
@@ -21,6 +23,10 @@ export class WorldScene extends Phaser.Scene {
   private pos = { x: 0, y: 0 };
   private keys!: Record<"up" | "down" | "left" | "right" | "w" | "a" | "s" | "d", Phaser.Input.Keyboard.Key>;
   private nearId: string | null = null;
+  private nearBanner!: Phaser.GameObjects.Container;
+  private nearBannerBg!: Phaser.GameObjects.Graphics;
+  private nearBannerText!: Phaser.GameObjects.Text;
+  private nearLoc: MapLocation | null = null;
 
   constructor(opts: WorldSceneOptions) {
     super("world");
@@ -38,6 +44,7 @@ export class WorldScene extends Phaser.Scene {
     this.add.image(0, 0, "background").setOrigin(0, 0);
 
     for (const loc of map.locations) this.drawLocation(loc);
+    this.makeNearBanner();
 
     this.pos = randomSpawn(map);
     this.player = this.makePlayer(this.opts.playerName, 0x5b6cff);
@@ -48,6 +55,17 @@ export class WorldScene extends Phaser.Scene {
     cam.startFollow(this.player, true, 0.15, 0.15);
     this.fitZoom();
     this.scale.on(Phaser.Scale.Events.RESIZE, () => this.fitZoom());
+
+    // Test hook: with ?debug in the address, scripts can move the player directly.
+    if (new URLSearchParams(window.location.search).has("debug")) {
+      (window as unknown as { zeroland: unknown }).zeroland = {
+        teleport: (x: number, y: number) => {
+          this.pos = { x, y };
+          this.player.setPosition(x, y);
+        },
+        map: this.opts.map,
+      };
+    }
 
     const kb = this.input.keyboard!;
     this.keys = kb.addKeys({
@@ -77,7 +95,8 @@ export class WorldScene extends Phaser.Scene {
     const nearId = near?.id ?? null;
     if (nearId !== this.nearId) {
       this.nearId = nearId;
-      this.opts.onNearLocation(near);
+      this.showNearBanner(near);
+      this.opts.onNearLocation?.(near);
     }
   }
 
@@ -94,12 +113,51 @@ export class WorldScene extends Phaser.Scene {
     const lx = loc.x + Math.cos(ang) * 100;
     const ly = loc.y + Math.sin(ang) * 100;
     const pill = this.add.graphics();
-    pill.fillStyle(0xffffff, 0.9);
+    pill.fillStyle(loc.type === "treasure" ? 0xfff3b0 : 0xffffff, 0.95);
     pill.fillRoundedRect(lx - 62, ly - 24, 124, 48, 24);
     this.add
-      .text(lx, ly, loc.label, { fontFamily: "Inter, system-ui, sans-serif", fontSize: "30px", fontStyle: "bold", color: "#2b2b2b" })
+      .text(lx, ly, loc.label, { fontFamily: FONT, fontSize: "30px", fontStyle: "bold", color: "#2b2b2b" })
       .setOrigin(0.5)
       .setResolution(2);
+  }
+
+  /** The "Water at π/3" banner, shown beside a location while the player is close to it.
+   *  It sits exactly over the location's radian label, so the label simply grows into the banner. */
+  private makeNearBanner() {
+    this.nearBannerBg = this.add.graphics();
+    this.nearBannerText = this.add
+      .text(0, 0, "", { fontFamily: FONT, fontSize: "26px", fontStyle: "bold", color: "#1d1d1f" })
+      .setOrigin(0.5)
+      .setResolution(2);
+    this.nearBanner = this.add.container(0, 0, [this.nearBannerBg, this.nearBannerText]).setDepth(20).setVisible(false);
+  }
+
+  private showNearBanner(loc: MapLocation | null) {
+    this.nearLoc = loc;
+    if (!loc) {
+      this.nearBanner.setVisible(false);
+      return;
+    }
+    this.nearBannerText.setText(`${RESOURCE_NAMES[loc.type]} at ${loc.label}`);
+    const w = this.nearBannerText.width + 36;
+    const h = 46;
+    this.nearBannerBg.clear();
+    this.nearBannerBg.fillStyle(0x000000, 0.18);
+    this.nearBannerBg.fillRoundedRect(-w / 2 + 2, -h / 2 + 3, w, h, 14);
+    this.nearBannerBg.fillStyle(loc.type === "treasure" ? 0xfff3b0 : 0xffffff, 1);
+    this.nearBannerBg.lineStyle(3, loc.type === "treasure" ? 0xd4a017 : 0x2f6fd8, 1);
+    this.nearBannerBg.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
+    this.nearBannerBg.strokeRoundedRect(-w / 2, -h / 2, w, h, 14);
+    this.placeNearBanner();
+    this.nearBanner.setVisible(true);
+  }
+
+  /** The banner takes the place of the location's radian label, on the outer side of the icon. */
+  private placeNearBanner() {
+    const loc = this.nearLoc!;
+    const { playground } = this.opts.map;
+    const ang = Math.atan2(loc.y - playground.y, loc.x - playground.x);
+    this.nearBanner.setPosition(loc.x + Math.cos(ang) * 100, loc.y + Math.sin(ang) * 100);
   }
 
   private makePlayer(name: string, color: number) {
@@ -108,7 +166,7 @@ export class WorldScene extends Phaser.Scene {
     const eyeL = this.add.circle(-8, -5, 4, 0xffffff);
     const eyeR = this.add.circle(8, -5, 4, 0xffffff);
     const tag = this.add
-      .text(0, -PLAYER_RADIUS - 30, name, { fontFamily: "Inter, system-ui, sans-serif", fontSize: "24px", fontStyle: "bold", color: "#ffffff" })
+      .text(0, -PLAYER_RADIUS - 30, name, { fontFamily: FONT, fontSize: "24px", fontStyle: "bold", color: "#ffffff" })
       .setOrigin(0.5)
       .setResolution(2);
     const tagBg = this.add.graphics();

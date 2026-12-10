@@ -98,11 +98,14 @@ ICONS = {
     "food": '<circle cx="39" cy="52" r="19" fill="#e2463b"/><circle cx="57" cy="52" r="19" fill="#e2463b"/><path d="M48 36q3 -12 12 -16" stroke="#6b4a2b" stroke-width="4" fill="none" stroke-linecap="round"/><ellipse cx="62" cy="26" rx="10" ry="5" fill="#4caf50" transform="rotate(-30 62 26)"/>',
     "water": '<path d="M48 20C68 46 70 54 70 58A22 22 0 0 1 26 58C26 54 28 46 48 20Z" fill="#2f8fe0"/><path d="M38 56a10 10 0 0 0 8 10" stroke="#ffffff" stroke-width="4" fill="none" stroke-linecap="round"/>',
     "shelter": '<path d="M20 68L48 22L76 68Z" fill="#b5713c" stroke="#7c4a24" stroke-width="3" stroke-linejoin="round"/><path d="M40 68L48 50L56 68Z" fill="#5a3418"/>',
-    "treasure": '<rect x="22" y="38" width="52" height="30" rx="4" fill="#a8682e" stroke="#6e3f17" stroke-width="3"/><path d="M22 38q26 -26 52 0" fill="#c98a45" stroke="#6e3f17" stroke-width="3"/><rect x="42" y="42" width="12" height="14" rx="2" fill="#f2c94c" stroke="#9a7413" stroke-width="2"/>',
+    "treasure": '<rect x="20" y="40" width="56" height="30" rx="4" fill="#f2c94c" stroke="#a87a00" stroke-width="3"/><path d="M20 40q28 -28 56 0" fill="#ffe27a" stroke="#a87a00" stroke-width="3"/><path d="M20 52H76" stroke="#a87a00" stroke-width="3"/><rect x="42" y="45" width="12" height="15" rx="2" fill="#ffffff" stroke="#a87a00" stroke-width="2"/><path d="M30 30l3 -7l3 7l-3 2z" fill="#ffffff" opacity="0.9"/><path d="M66 26l2 -5l2 5l-2 1.5z" fill="#ffffff" opacity="0.9"/>',
 }
+# Treasure gets a golden disc so it can't be confused with the brown shelter tent.
+DISCS = {"treasure": ("#fff3b0", "#d4a017", "1", "5")}
 for kind, body in ICONS.items():
+    fill, stroke, opacity, width = DISCS.get(kind, ("#ffffff", "#3a3a3a", "0.35", "4"))
     svg = ('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">'
-           '<circle cx="48" cy="48" r="44" fill="#ffffff" stroke="#3a3a3a" stroke-opacity="0.35" stroke-width="4"/>'
+           f'<circle cx="48" cy="48" r="44" fill="{fill}" stroke="{stroke}" stroke-opacity="{opacity}" stroke-width="{width}"/>'
            + body + '</svg>\n')
     open(os.path.join(ROOT, f"client/public/icons/{kind}.svg"), "w").write(svg)
 

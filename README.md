@@ -16,7 +16,7 @@ In production the server also serves the built web page, so everything runs as o
 
 ## Milestone 2: map and movement
 
-The site's main page (`/`) shows Unit Circle World. One player spawns at a random open spot and moves with the arrow keys or WASD; lakes, rocks and trees block movement. Walking up to a resource location shows its type and angle. The camera follows the player and shows about a quarter of the map.
+The site's main page (`/`) shows Unit Circle World. One player spawns at a random open spot and moves with the arrow keys or WASD; lakes, rocks and trees block movement. The camera follows the player and shows about an eighth of the map (`VIEW_W`/`VIEW_H` in `client/src/game/WorldScene.ts`). Walking up to a location turns its angle label into a banner such as "Water at π/3".
 
 The map picture, icons and map data (locations, playground, obstacle circles) come from `tools/make_unit_circle_map.py` (`npm run map`). Movement rules are tested with `npm test`.
 

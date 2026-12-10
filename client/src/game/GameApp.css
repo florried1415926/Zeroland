@@ -31,17 +31,9 @@
   font-size: 17px;
 }
 
-.hud-sub,
-.hud-muted {
+.hud-sub {
   color: #5f6368;
   font-size: 13px;
-}
-
-.hud-near {
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  white-space: nowrap;
 }
 
 .hud-bottom {
