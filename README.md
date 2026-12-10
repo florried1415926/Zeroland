@@ -14,6 +14,18 @@ A browser-based multiplayer math and computer science game for one high school c
 
 In production the server also serves the built web page, so everything runs as one Render web service at one address.
 
+## Milestone 3: a practice match
+
+The main page (`/`) asks for a name and starts a 7-minute practice match for one player. The server runs the clock, checks every answer and keeps every score:
+
+- Walk to a location and press **E** (or click it) to open its next question: fundamental, then medium, then hard.
+- Multiple-choice questions have their options shuffled for each student. Exact-math questions have a π, √, ° keypad; typing `pi`, `sqrt` or `deg` works too, and decimals are refused.
+- A wrong answer shows the correct one and its explanation; the next try is a backup question at the same level that never uses that location's angle.
+- Points follow the rules spec (`server/src/settings.ts`): food and water 0/+4/+5 living plus a supply, shelter 0/+4/+5 living (the first gives shelter), treasure +4/+5/+6.
+- Checkpoint deductions (Milestone 6) and the return-and-ceremony ending (Milestone 8) are not in yet.
+
+Questions live in `shared/questions/unit-circle.json`, written by `tools/questions/export_unit_circle.py` from the approved bank (it checks every answer with SymPy first). `npm test` runs the movement, answer-checker and full-match tests.
+
 ## Milestone 2: map and movement
 
 The site's main page (`/`) shows Unit Circle World. One player spawns at a random open spot and moves with the arrow keys or WASD; lakes, rocks and trees block movement. The camera follows the player and shows about an eighth of the map (`VIEW_W`/`VIEW_H` in `client/src/game/WorldScene.ts`). Walking up to a location turns its angle label into a banner such as "Water at π/3".

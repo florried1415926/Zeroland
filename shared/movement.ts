@@ -1,7 +1,7 @@
 // Movement and collision rules, kept free of Phaser so the server can run the
 // same code later to check positions players send.
 
-import type { MapData, MapLocation } from "./mapTypes";
+import type { MapData, MapLocation } from "./mapTypes.js";
 
 export const PLAYER_RADIUS = 22;
 export const PLAYER_SPEED = 280; // map pixels per second

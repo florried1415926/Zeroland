@@ -8,7 +8,7 @@ import "./ConnectionTest.css";
 
 type Status = "waiting" | "checking" | "ok" | "failed";
 
-const serverUrl = import.meta.env.DEV ? "http://localhost:2567" : window.location.origin;
+import { SERVER_URL as serverUrl } from "./net";
 
 function deviceLabel(): string {
   const ua = navigator.userAgent;

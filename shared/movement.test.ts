@@ -1,8 +1,8 @@
 // Run: npx tsx shared/movement.test.ts   (from the repository root, or via `npm test`)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { MapData } from "./mapTypes";
-import { stepMovement, isBlocked, randomSpawn, nearestLocation, PLAYER_RADIUS } from "./movement";
+import type { MapData } from "./mapTypes.js";
+import { stepMovement, isBlocked, randomSpawn, nearestLocation, PLAYER_RADIUS } from "./movement.js";
 
 const map: MapData = JSON.parse(readFileSync(new URL("./maps/unit-circle.json", import.meta.url), "utf8"));
 
