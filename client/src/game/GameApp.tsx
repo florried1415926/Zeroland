@@ -20,6 +20,22 @@ interface Hud {
   hasShelter: boolean;
 }
 
+/** Resolves once the server's first update, which holds this player, has arrived.
+ *  On a real network it comes a moment after joining. */
+function firstStateWithMe(room: Room, timeoutMs = 15000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const has = () => !!(room.state as any)?.players?.get?.(room.sessionId);
+    if (has()) return resolve();
+    const timer = window.setTimeout(() => reject(new Error("No game state from the server")), timeoutMs);
+    room.onStateChange(() => {
+      if (has()) {
+        window.clearTimeout(timer);
+        resolve();
+      }
+    });
+  });
+}
+
 function clock(ms: number) {
   const s = Math.ceil(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -66,8 +82,11 @@ export default function GameApp() {
       const room = await new Client(SERVER_URL).create("match", { name: trimmed, themeId: MAP.id });
       roomRef.current = room;
       wireRoom(room);
+      await firstStateWithMe(room);
       setScreen("playing");
     } catch {
+      roomRef.current?.leave();
+      roomRef.current = null;
       setError("Couldn't reach the game server. It may be waking up: try again in a minute.");
       setScreen("start");
     }
@@ -119,7 +138,8 @@ export default function GameApp() {
   useEffect(() => {
     if (screen !== "playing" || !roomRef.current || gameRef.current) return;
     const room = roomRef.current;
-    const me = (room.state as any).players.get(room.sessionId);
+    const me = (room.state as any)?.players?.get?.(room.sessionId);
+    if (!me) return;
     const scene = new WorldScene({
       map: MAP,
       playerName: me.name,
