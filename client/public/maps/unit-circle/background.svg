@@ -401,7 +401,7 @@
 <text x="1140" y="925" font-size="26" font-weight="800" fill="#5a6166" text-anchor="middle">2</text>
 <text x="1200" y="908" font-size="30" font-weight="800" fill="#7a5a00" text-anchor="middle">1</text>
 <text x="1260" y="932" font-size="24" font-weight="800" fill="#6e3f1c" text-anchor="middle">3</text>
-<rect x="1050" y="970" width="300" height="50" rx="25" fill="#ffffff" fill-opacity="0.85"/>
-<text x="1200" y="1004" font-size="28" font-weight="700" fill="#4a3b16" text-anchor="middle">Central Playground</text>
+<rect x="1075" y="970" width="250" height="50" rx="25" fill="#ffffff" fill-opacity="0.85"/>
+<text x="1200" y="1004" font-size="28" font-weight="700" fill="#4a3b16" text-anchor="middle">Radian Rotunda</text>
 <text x="1200" y="820" font-size="30" font-weight="700" fill="#8a7440" text-anchor="middle">(0, 0)</text>
 </svg>

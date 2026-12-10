@@ -10,6 +10,7 @@ Writes:
 import json, math, os, random
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OBSTACLES = []  # collision circles: {"x","y","r"}
+PLAYGROUND_NAME = "Radian Rotunda"
 W, H = 2400, 1800
 CX, CY = 1200, 900
 R = 640
@@ -87,15 +88,15 @@ a(f'<rect x="{CX+30}" y="{CY+5}" width="60" height="35" rx="4" fill="#d9925b" st
 a(f'<text x="{CX-60}" y="{CY+25}" font-size="26" font-weight="800" fill="#5a6166" text-anchor="middle">2</text>')
 a(f'<text x="{CX}" y="{CY+8}" font-size="30" font-weight="800" fill="#7a5a00" text-anchor="middle">1</text>')
 a(f'<text x="{CX+60}" y="{CY+32}" font-size="24" font-weight="800" fill="#6e3f1c" text-anchor="middle">3</text>')
-a(f'<rect x="{CX-150}" y="{CY+70}" width="300" height="50" rx="25" fill="#ffffff" fill-opacity="0.85"/>')
-a(f'<text x="{CX}" y="{CY+104}" font-size="28" font-weight="700" fill="#4a3b16" text-anchor="middle">Central Playground</text>')
+a(f'<rect x="{CX-125}" y="{CY+70}" width="250" height="50" rx="25" fill="#ffffff" fill-opacity="0.85"/>')
+a(f'<text x="{CX}" y="{CY+104}" font-size="28" font-weight="700" fill="#4a3b16" text-anchor="middle">{PLAYGROUND_NAME}</text>')
 a(f'<text x="{CX}" y="{CY-80}" font-size="30" font-weight="700" fill="#8a7440" text-anchor="middle">(0, 0)</text>')
 open(os.path.join(ROOT, "client/public/maps/unit-circle/background.svg"), "w").write("\n".join(o) + "\n</svg>\n")
 
 
 # Resource icons (the game draws these on top of the picture)
 ICONS = {
-    "food": '<circle cx="39" cy="52" r="19" fill="#e2463b"/><circle cx="57" cy="52" r="19" fill="#e2463b"/><path d="M48 36q3 -12 12 -16" stroke="#6b4a2b" stroke-width="4" fill="none" stroke-linecap="round"/><ellipse cx="62" cy="26" rx="10" ry="5" fill="#4caf50" transform="rotate(-30 62 26)"/>',
+    "food": '<ellipse cx="48" cy="52" rx="29" ry="24" fill="#c98a45" stroke="#8a5523" stroke-width="3"/><ellipse cx="48" cy="48" rx="29" ry="22" fill="#e0a85e"/><path d="M24 44q24 -18 48 0" stroke="#f1c98a" stroke-width="5" fill="none" stroke-linecap="round"/><ellipse cx="48" cy="49" rx="9" ry="6.5" fill="#8a5523"/><ellipse cx="48" cy="50" rx="7" ry="4.5" fill="#ffffff"/><g fill="#fff5dc"><ellipse cx="33" cy="40" rx="2.6" ry="1.5" transform="rotate(-20 33 40)"/><ellipse cx="42" cy="35" rx="2.6" ry="1.5" transform="rotate(10 42 35)"/><ellipse cx="55" cy="35" rx="2.6" ry="1.5" transform="rotate(-15 55 35)"/><ellipse cx="64" cy="41" rx="2.6" ry="1.5" transform="rotate(25 64 41)"/><ellipse cx="30" cy="52" rx="2.6" ry="1.5" transform="rotate(40 30 52)"/><ellipse cx="66" cy="54" rx="2.6" ry="1.5" transform="rotate(-35 66 54)"/><ellipse cx="38" cy="61" rx="2.6" ry="1.5" transform="rotate(15 38 61)"/><ellipse cx="57" cy="62" rx="2.6" ry="1.5" transform="rotate(-10 57 62)"/></g>',
     "water": '<path d="M48 20C68 46 70 54 70 58A22 22 0 0 1 26 58C26 54 28 46 48 20Z" fill="#2f8fe0"/><path d="M38 56a10 10 0 0 0 8 10" stroke="#ffffff" stroke-width="4" fill="none" stroke-linecap="round"/>',
     "shelter": '<path d="M20 68L48 22L76 68Z" fill="#b5713c" stroke="#7c4a24" stroke-width="3" stroke-linejoin="round"/><path d="M40 68L48 50L56 68Z" fill="#5a3418"/>',
     "treasure": '<rect x="20" y="40" width="56" height="30" rx="4" fill="#f2c94c" stroke="#a87a00" stroke-width="3"/><path d="M20 40q28 -28 56 0" fill="#ffe27a" stroke="#a87a00" stroke-width="3"/><path d="M20 52H76" stroke="#a87a00" stroke-width="3"/><rect x="42" y="45" width="12" height="15" rx="2" fill="#ffffff" stroke="#a87a00" stroke-width="2"/><path d="M30 30l3 -7l3 7l-3 2z" fill="#ffffff" opacity="0.9"/><path d="M66 26l2 -5l2 5l-2 1.5z" fill="#ffffff" opacity="0.9"/>',
@@ -124,7 +125,7 @@ data = {
     "name": "Unit Circle World",
     "width": W, "height": H,
     "background": "/maps/unit-circle/background.svg",
-    "playground": {"x": CX, "y": CY, "r": 180, "name": "Central Playground"},
+    "playground": {"x": CX, "y": CY, "r": 180, "name": PLAYGROUND_NAME},
     "spawn": {"margin": 100},
     "locations": locations,
     "obstacles": OBSTACLES,
