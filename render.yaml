@@ -1,0 +1,13 @@
+# Render Blueprint: one free web service that serves the page and runs the game server.
+services:
+  - type: web
+    name: zeroland
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

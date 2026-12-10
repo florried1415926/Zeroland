@@ -1,0 +1,17 @@
+{
+  "name": "zeroland",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zeroland: a multiplayer math and computer science game for the classroom",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "install:all": "npm install --prefix client && npm install --prefix server",
+    "build": "npm run install:all && npm run build --prefix client && npm run build --prefix server",
+    "start": "npm start --prefix server",
+    "dev:server": "npm run dev --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "loadtest": "node scripts/loadtest.mjs"
+  }
+}
