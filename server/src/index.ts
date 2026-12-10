@@ -22,6 +22,10 @@ const server = defineServer({
 
     if (existsSync(clientDist)) {
       app.use(express.static(clientDist));
+      // Page addresses such as /test are handled by the page itself.
+      app.get(["/test", "/test/"], (_req, res) => {
+        res.sendFile(path.join(clientDist, "index.html"));
+      });
     } else {
       app.get("/", (_req, res) => {
         res.send("Zeroland server is running. Build the client to see the game page.");

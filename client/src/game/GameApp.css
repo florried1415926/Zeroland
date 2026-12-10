@@ -1,0 +1,66 @@
+.game {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #7fbf68;
+}
+
+.game-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.hud {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1d1d1f;
+  border-radius: 12px;
+  padding: 10px 14px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  font-size: 15px;
+  pointer-events: none;
+}
+
+.hud-top {
+  top: 16px;
+  left: 16px;
+}
+
+.hud-title {
+  font-weight: 700;
+  font-size: 17px;
+}
+
+.hud-sub,
+.hud-muted {
+  color: #5f6368;
+  font-size: 13px;
+}
+
+.hud-near {
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.hud-bottom {
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 22px;
+  margin: 0 2px;
+  padding: 1px 6px;
+  border: 1px solid #c4c7cc;
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: #f8f9fa;
+  font-family: inherit;
+  font-size: 13px;
+  text-align: center;
+}

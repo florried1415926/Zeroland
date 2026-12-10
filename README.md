@@ -6,15 +6,23 @@ A browser-based multiplayer math and computer science game for one high school c
 
 | Folder | What it is |
 | --- | --- |
-| `client/` | The web page students open: Vite + React (Phaser is added in Milestone 2) |
+| `client/` | The web page students open: Vite + React, with Phaser drawing the game map |
 | `server/` | The game server: Node.js + Colyseus. Runs the timer, checks answers, keeps scores |
+| `shared/` | Code and data used by both the page and the server: map data (`shared/maps/`), movement and collision rules |
+| `tools/` | Generators, such as the Unit Circle World map script |
 | `scripts/` | Helper scripts, such as the simulated-player load test |
 
 In production the server also serves the built web page, so everything runs as one Render web service at one address.
 
-## Milestone 1: connection test
+## Milestone 2: map and movement
 
-Opening the site runs three checks and shows how many devices are connected:
+The site's main page (`/`) shows Unit Circle World. One player spawns at a random open spot and moves with the arrow keys or WASD; lakes, rocks and trees block movement. Walking up to a resource location shows its type and angle. The camera follows the player and shows about a quarter of the map.
+
+The map picture, icons and map data (locations, playground, obstacle circles) come from `tools/make_unit_circle_map.py` (`npm run map`). Movement rules are tested with `npm test`.
+
+## Milestone 1: connection test (`/test`)
+
+Opening `/test` runs three checks and shows how many devices are connected:
 
 1. **Reach the server:** an ordinary web request to `/healthz`.
 2. **Open a live game connection:** a WebSocket connection into a test room. If step 1 passes but this fails, the school network is blocking WebSockets.

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Client, type Room } from "@colyseus/sdk";
-import "./App.css";
+import "./ConnectionTest.css";
 
 // Milestone 1: connection test for the school network.
 // Step 1 checks a normal web request, step 2 a live (WebSocket) game
@@ -38,7 +38,7 @@ function StepRow({ n, title, status, detail }: { n: number; title: string; statu
   );
 }
 
-export default function App() {
+export default function ConnectionTest() {
   const [http, setHttp] = useState<Status>("checking");
   const [httpDetail, setHttpDetail] = useState("Contacting the server…");
   const [live, setLive] = useState<Status>("waiting");
