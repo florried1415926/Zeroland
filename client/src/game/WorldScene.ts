@@ -19,6 +19,7 @@ export interface OtherPlayer {
   color: number;
   x: number;
   y: number;
+  connected: boolean;
 }
 
 export interface SceneController {
@@ -90,6 +91,7 @@ export class WorldScene extends Phaser.Scene {
         walkTo: (x: number, y: number) => {
           this.debugTarget = { x, y };
         },
+        pos: () => ({ ...this.pos }),
         map: this.opts.map,
       };
     }
@@ -158,6 +160,7 @@ export class WorldScene extends Phaser.Scene {
         sprite = this.makePlayer(o.name, o.color).setDepth(9).setPosition(o.x, o.y);
         this.others.set(o.id, sprite);
       }
+      sprite.setAlpha(o.connected ? 1 : 0.35); // faded while their connection is down
       const dx = o.x - sprite.x;
       const dy = o.y - sprite.y;
       if (Math.hypot(dx, dy) > 300) sprite.setPosition(o.x, o.y); // too far to glide: jump

@@ -384,3 +384,27 @@ kbd {
 .lobby-wait { color: #3c4043; font-weight: 600; margin: 0 0 4px; }
 .lobby-leave { margin-top: 10px; }
 .start .toast { position: fixed; }
+
+/* ---------- Connection notice ---------- */
+
+.tag-away { background: #fce8e6; color: #a50e0e; }
+
+.conn-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  background: #202124;
+  color: #fff;
+  padding: 12px 18px;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  z-index: 40;
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.conn-retry { padding: 6px 12px; font-size: 14px; }

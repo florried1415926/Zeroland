@@ -17,6 +17,36 @@ interface LobbyPlayer {
   name: string;
   color: number;
   joinOrder: number;
+  connected: boolean;
+}
+
+// The page remembers the current match so a student who reloads or reopens the tab
+// goes straight back in. It's forgotten when they leave on purpose.
+const SESSION_KEY = "zeroland-session";
+const SESSION_MAX_AGE_MS = 3 * 60 * 60 * 1000;
+
+function saveSession(room: Room) {
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ token: room.reconnectionToken, savedAt: Date.now() }));
+  } catch {
+    /* private browsing: rejoining after a reload won't work, the rest will */
+  }
+}
+function forgetSession() {
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+function savedSession(): string | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null");
+    if (s?.token && Date.now() - s.savedAt < SESSION_MAX_AGE_MS) return s.token;
+  } catch {
+    /* ignore */
+  }
+  return null;
 }
 
 interface View {
@@ -56,7 +86,9 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
 function readView(room: Room): View {
   const s = room.state as any;
   const players: LobbyPlayer[] = [];
-  s.players?.forEach((p: any, id: string) => players.push({ id, name: p.name, color: p.color, joinOrder: p.joinOrder }));
+  s.players?.forEach((p: any, id: string) =>
+    players.push({ id, name: p.name, color: p.color, joinOrder: p.joinOrder, connected: p.connected !== false }),
+  );
   players.sort((a, b) => a.joinOrder - b.joinOrder);
   const me = s.players?.get(room.sessionId);
   return {
@@ -72,7 +104,8 @@ function readView(room: Room): View {
 }
 
 export default function GameApp() {
-  const [screen, setScreen] = useState<"home" | "connecting" | "room">("home");
+  const [screen, setScreen] = useState<"home" | "connecting" | "room">(() => (savedSession() ? "connecting" : "home"));
+  const [connection, setConnection] = useState<"ok" | "reconnecting" | "lost">("ok");
   const [name, setName] = useState(() => {
     try {
       return localStorage.getItem("zeroland-name") ?? "";
@@ -94,6 +127,7 @@ export default function GameApp() {
   const roomRef = useRef<Room | null>(null);
   const sceneRef = useRef<WorldScene | null>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
+  const questionOpen = useRef(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -123,6 +157,7 @@ export default function GameApp() {
       roomRef.current = room;
       wireRoom(room);
       await firstStateWithMe(room);
+      saveSession(room);
       setView(readView(room));
       setScreen("room");
     } catch (e) {
@@ -137,6 +172,8 @@ export default function GameApp() {
   }
 
   function wireRoom(room: Room) {
+    // Test hook: with ?debug in the address, scripts can reach the room (e.g. to drop the connection).
+    if (new URLSearchParams(window.location.search).has("debug")) (window as unknown as { zeroRoom: Room }).zeroRoom = room;
     room.onStateChange(() => {
       const v = readView(room);
       setView(v);
@@ -148,6 +185,7 @@ export default function GameApp() {
       }
     });
     room.onMessage("question", (q: QuestionMsg) => {
+      questionOpen.current = true;
       setQuestion(q);
       setResult(null);
       setInvalid(null);
@@ -167,10 +205,54 @@ export default function GameApp() {
       showToast(m.message);
     });
     room.onMessage("position", (p: PositionMsg) => sceneRef.current?.setPlayerPosition(p.x, p.y));
+
+    // A dropped connection: keep retrying for a few minutes; the server holds the place.
+    room.reconnection.maxRetries = 40;
+    room.reconnection.maxDelay = 5000;
+    room.reconnection.minUptime = 1000; // also retry if the drop comes soon after joining
+    room.onDrop(() => {
+      setConnection("reconnecting");
+      sceneRef.current?.setInputEnabled(false);
+    });
+    room.onReconnect(() => {
+      setConnection("ok");
+      saveSession(room);
+      if (!questionOpen.current) sceneRef.current?.setInputEnabled(true);
+      room.send("resume");
+    });
     room.onLeave(() => {
-      if (roomRef.current === room) showToast("Disconnected from the game server.");
+      // Only a leave we didn't ask for: the retries ran out.
+      if (roomRef.current === room) setConnection("lost");
     });
   }
+
+  // Reopened or reloaded page: go straight back into the match.
+  useEffect(() => {
+    const token = savedSession();
+    if (!token || roomRef.current) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const room = await new Client(SERVER_URL).reconnect(token);
+        if (cancelled) return void room.leave(false);
+        roomRef.current = room;
+        wireRoom(room);
+        await firstStateWithMe(room);
+        saveSession(room);
+        setView(readView(room));
+        setScreen("room");
+        room.send("resume");
+      } catch {
+        if (cancelled) return;
+        forgetSession();
+        setScreen("home");
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const playing = screen === "room" && (view?.phase === "playing" || view?.phase === "ended");
 
@@ -193,7 +275,7 @@ export default function GameApp() {
         otherPlayers: () => {
           const out: OtherPlayer[] = [];
           (room.state as any).players.forEach((p: any, id: string) => {
-            if (id !== room.sessionId) out.push({ id, name: p.name, color: p.color, x: p.x, y: p.y });
+            if (id !== room.sessionId) out.push({ id, name: p.name, color: p.color, x: p.x, y: p.y, connected: p.connected !== false });
           });
           return out;
         },
@@ -218,6 +300,7 @@ export default function GameApp() {
   );
 
   function leaveRoom() {
+    forgetSession();
     const room = roomRef.current;
     roomRef.current = null;
     room?.leave();
@@ -226,6 +309,7 @@ export default function GameApp() {
   }
 
   function closeQuestion() {
+    questionOpen.current = false;
     roomRef.current?.send("close");
     setQuestion(null);
     setResult(null);
@@ -302,7 +386,7 @@ export default function GameApp() {
             </div>
           </div>
 
-          {busy && <p className="start-note">Connecting…</p>}
+          {busy && <p className="start-note">{savedSession() ? "Rejoining your match…" : "Connecting…"}</p>}
           {error && <p className="start-error">{error}</p>}
         </div>
       </div>
@@ -331,6 +415,7 @@ export default function GameApp() {
               <li key={p.id}>
                 <span className="dot" style={{ background: hex(p.color) }} />
                 <span className="lobby-name">{p.name}</span>
+                {!p.connected && <span className="tag tag-away">Reconnecting…</span>}
                 {p.id === roomRef.current?.sessionId && <span className="tag">You</span>}
                 {p.id === view.hostId && <span className="tag tag-host">Host</span>}
               </li>
@@ -349,6 +434,7 @@ export default function GameApp() {
           </button>
         </div>
         {toast && <div className="toast">{toast}</div>}
+        {connection !== "ok" && <ConnectionNotice state={connection} />}
       </div>
     );
   }
@@ -410,6 +496,8 @@ export default function GameApp() {
 
       {toast && <div className="toast">{toast}</div>}
 
+      {connection !== "ok" && <ConnectionNotice state={connection} />}
+
       {question && (
         <QuestionModal
           question={question}
@@ -449,11 +537,36 @@ export default function GameApp() {
               </div>
             </div>
             <p className="start-note">The leaderboard and winner ceremony come in a later version.</p>
-            <button className="primary" onClick={() => window.location.reload()}>
+            <button
+              className="primary"
+              onClick={() => {
+                forgetSession();
+                window.location.reload();
+              }}
+            >
               Back to the start
             </button>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+function ConnectionNotice({ state }: { state: "reconnecting" | "lost" }) {
+  return (
+    <div className="conn-notice" role="status">
+      {state === "reconnecting" ? (
+        <>
+          <strong>Connection lost.</strong> Reconnecting… Your score and place are saved.
+        </>
+      ) : (
+        <>
+          <strong>Couldn't reconnect.</strong> Check the Wi-Fi, then{" "}
+          <button className="secondary conn-retry" onClick={() => window.location.reload()}>
+            Rejoin the match
+          </button>
+        </>
       )}
     </div>
   );

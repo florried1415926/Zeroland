@@ -21,6 +21,8 @@ export const MatchPlayer = schema({
   treasure: t.number(),
   supplies: t.number(),
   hasShelter: t.boolean(),
+  /** false while the player's connection has dropped and the server is holding their place */
+  connected: t.boolean(),
   /** location id → how many of its three questions this player has answered correctly */
   progress: t.map("number"),
 }, "MatchPlayer");
@@ -39,7 +41,7 @@ export type MatchState = SchemaType<typeof MatchState>;
 
 /** What the server knows about a player that the page must not see. */
 interface PrivateInfo {
-  open: { question: Question; location: MapLocation; choices?: string[]; correctIndex?: number } | null;
+  open: { question: Question; location: MapLocation; choices?: string[]; correctIndex?: number; msg: QuestionMsg } | null;
   /** location id → the question waiting there after a wrong answer */
   pending: Map<string, string>;
   seen: Set<string>;
@@ -59,6 +61,10 @@ const COLORS = [
   0x5d4037, 0x455a64, 0xf4511e, 0x6a1b9a, 0x00838f, 0xc62828, 0x2e7d32, 0x283593,
   0x8e24aa, 0x00acc1, 0xd81b60, 0x7cb342, 0xfb8c00, 0x546e7a,
 ];
+
+/** How long a dropped player's place is held in the lobby. During a match it is held until the end. */
+const LOBBY_RECONNECT_SECONDS = 30;
+const AFTER_MATCH_RECONNECT_SECONDS = 300;
 
 const REWARD_KIND = { food: "supply", water: "supply", shelter: "shelter", treasure: "treasure" } as const;
 
@@ -92,6 +98,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.onMessage("move", (client, msg: MoveMsg) => this.onMove(client, msg));
     this.onMessage("open", (client, msg: OpenMsg) => this.onOpen(client, msg));
     this.onMessage("answer", (client, msg: AnswerMsg) => this.onAnswer(client, msg));
+    // Sent by the page after it reconnects: resend what it needs to carry on.
+    this.onMessage("resume", (client) => this.onResume(client));
     this.onMessage("close", (client) => {
       const p = this.priv.get(client.sessionId);
       if (p) p.open = null;
@@ -118,6 +126,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     player.treasure = 0;
     player.supplies = 0;
     player.hasShelter = false;
+    player.connected = true;
     if (testMode() && options?.testSpawn) {
       player.x = options.testSpawn.x;
       player.y = options.testSpawn.y;
@@ -127,6 +136,33 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     if (!this.state.hostId) this.state.hostId = client.sessionId;
   }
 
+  /** The connection dropped without the player choosing to leave: hold their place. */
+  onDrop(client: Client) {
+    const player = this.state.players.get(client.sessionId);
+    if (player) player.connected = false;
+    const seconds =
+      this.state.phase === "lobby"
+        ? LOBBY_RECONNECT_SECONDS
+        : Math.ceil(this.state.remainingMs / 1000) + AFTER_MATCH_RECONNECT_SECONDS;
+    this.allowReconnection(client, seconds);
+  }
+
+  onReconnect(client: Client) {
+    const player = this.state.players.get(client.sessionId);
+    if (player) player.connected = true;
+    const p = this.priv.get(client.sessionId);
+    if (p) p.lastMoveAt = Date.now();
+  }
+
+  private onResume(client: Client) {
+    const player = this.state.players.get(client.sessionId);
+    const p = this.priv.get(client.sessionId);
+    if (!player || !p) return;
+    if (this.state.phase !== "lobby") client.send("position", { x: player.x, y: player.y });
+    if (p.open && this.state.phase === "playing") client.send("question", p.open.msg);
+  }
+
+  /** The player left for good: chose to leave, or didn't come back in time. */
   onLeave(client: Client) {
     this.state.players.delete(client.sessionId);
     this.priv.delete(client.sessionId);
@@ -250,9 +286,6 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       choices = order.map((i) => question!.choices![i]);
       correctIndex = order.indexOf(0);
     }
-    p.open = { question, location, choices, correctIndex };
-    p.seen.add(question.id);
-
     const out: QuestionMsg = {
       locationId: location.id,
       locationLabel: location.label,
@@ -264,6 +297,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       reward: this.rewardText(location, done),
       isRetry: !!pendingId,
     };
+    p.open = { question, location, choices, correctIndex, msg: out };
+    p.seen.add(question.id);
     client.send("question", out);
   }
 

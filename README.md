@@ -14,6 +14,12 @@ A browser-based multiplayer math and computer science game for one high school c
 
 In production the server also serves the built web page, so everything runs as one Render web service at one address.
 
+## Milestone 5: reconnecting and load test
+
+- **A dropped connection keeps the player's place.** The server holds it for the rest of the match (30 s in the lobby). The page retries by itself for a few minutes and shows "Connection lost. Reconnecting…"; others see the player faded meanwhile. Score, progress, position and any open question come back.
+- **Reloading or reopening the page goes straight back into the match** (the page remembers the match for 3 hours, until the player leaves on purpose).
+- **Load test:** `npm run loadtest -- <serverUrl> 30 60` fills one room with 30 simulated students who walk around and open questions, then reports join times, round-trip lag and whether everyone sees everyone. With 30 players the server used about 3% of one processor core (measured on a 2.1 GHz Xeon); Render's free plan gives 0.1 of a core.
+
 ## Milestone 4: rooms with codes
 
 The main page (`/`) asks for a name, then either **Create a room** (after picking a world) or **Join** with a 5-letter room code (no I, L or O). The room's lobby shows the code and everyone who has joined; repeated names get a number (Alex, Alex 2) and each player gets a different color. Only the host (the creator) can start; if the host leaves the lobby, the next player to have joined becomes host. Once the match starts the room is locked, players are spread over open ground, and everyone sees everyone else move. Each room is its own match with its own clock and scores.
