@@ -164,9 +164,9 @@ export default function GameApp() {
       room?.leave();
       roomRef.current = null;
       const msg = String((e as Error)?.message ?? "");
-      if (how === "join" && /not found|invalid|no rooms/i.test(msg)) setError(`There's no room with the code ${roomCode}. Check the code with the person who made it.`);
+      if (how === "join" && /not found|invalid|no rooms|disposed/i.test(msg)) setError(`There's no room with the code ${roomCode}. Check the code with the person who made it. (If the game server restarted, older rooms are gone: make a new one.)`);
       else if (how === "join" && /locked|started|full/i.test(msg)) setError("That match has already started, so it can't be joined.");
-      else setError("Couldn't reach the game server. It may be waking up: try again in a minute.");
+      else setError("Couldn't reach the game server. It may be waking up or restarting: try again in a minute.");
       setScreen("home");
     }
   }
@@ -242,9 +242,15 @@ export default function GameApp() {
         setView(readView(room));
         setScreen("room");
         room.send("resume");
-      } catch {
+      } catch (e) {
         if (cancelled) return;
         forgetSession();
+        const msg = String((e as Error)?.message ?? "");
+        setError(
+          /fetch failed|failed to fetch|network|load failed/i.test(msg)
+            ? "Couldn't reach the game server to rejoin your match. It may be restarting: wait a minute, then join again."
+            : "Your last match isn't running any more (the game server may have restarted). Create or join a new room.",
+        );
         setScreen("home");
       }
     })();
@@ -562,7 +568,7 @@ function ConnectionNotice({ state }: { state: "reconnecting" | "lost" }) {
         </>
       ) : (
         <>
-          <strong>Couldn't reconnect.</strong> Check the Wi-Fi, then{" "}
+          <strong>Lost the connection to the match.</strong>{" "}
           <button className="secondary conn-retry" onClick={() => window.location.reload()}>
             Rejoin the match
           </button>

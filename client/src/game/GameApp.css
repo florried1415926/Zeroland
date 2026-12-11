@@ -408,3 +408,24 @@ kbd {
 }
 
 .conn-retry { padding: 6px 12px; font-size: 14px; }
+
+/* ---------- Small screens (phones): compact panels that don't overlap ---------- */
+
+@media (max-width: 700px) {
+  .hud { padding: 6px 10px; font-size: 13px; border-radius: 10px; }
+  .hud-top { top: 8px; left: 8px; max-width: 34vw; }
+  .hud-title { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hud-sub { font-size: 11px; }
+  .hud-timer { top: 8px; font-size: 20px; padding: 4px 10px; }
+  .hud-score { top: 8px; right: 8px; min-width: 0; width: 30vw; }
+  .score-total { font-size: 14px; }
+  .score-items { font-size: 12px; }
+  .score-items img { width: 16px; height: 16px; }
+  .hud-bottom { display: none; }
+  .conn-notice { white-space: normal; width: calc(100vw - 32px); bottom: 16px; }
+}
+
+/* No keyboard (touch screens): the keyboard hint doesn't apply */
+@media (pointer: coarse) {
+  .hud-bottom { display: none; }
+}
