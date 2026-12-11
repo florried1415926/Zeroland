@@ -548,12 +548,13 @@ kbd {
 
 /* Results: a banner for each podium step across the top, the player's own result at the bottom */
 .banners {
-  position: absolute; top: 14px; left: 0; right: 0; z-index: 18;
+  /* Kept clear of the room-name box in the top-left corner (and the same margin on the right, so 1st stays centered) */
+  position: absolute; top: 14px; left: 240px; right: 240px; z-index: 18;
   display: flex; justify-content: center; align-items: flex-start; gap: 16px;
   pointer-events: none; animation: stage-in 0.5s ease-out;
 }
 .banner {
-  position: relative; width: 250px; box-sizing: border-box; border-radius: 16px; padding: 12px 16px 14px;
+  position: relative; flex: 0 1 250px; min-width: 0; box-sizing: border-box; border-radius: 16px; padding: 12px 16px 14px;
   text-align: center; color: #1d1d1f; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
 }
 .banner-medal { font-size: 34px; line-height: 1; }
@@ -561,7 +562,7 @@ kbd {
 .banner-names { font-size: 26px; font-weight: 800; margin-top: 2px; line-height: 1.15; overflow-wrap: anywhere; }
 .banner-names-many { font-size: 19px; }
 .banner-points { font-size: 15px; font-weight: 700; opacity: 0.75; margin-top: 3px; }
-.banner-gold { width: 300px; background: linear-gradient(180deg, #fff6c9, #f6d465); border: 3px solid #d4a017; }
+.banner-gold { flex: 0 1 300px; background: linear-gradient(180deg, #fff6c9, #f6d465); border: 3px solid #d4a017; }
 .banner-gold .banner-names { font-size: 32px; }
 .banner-gold .banner-names-many { font-size: 22px; }
 .banner-gold .banner-place { color: #8a6400; }

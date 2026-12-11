@@ -10,6 +10,9 @@ import QuestionModal from "./QuestionModal";
 import { cheerFor, factFor, joinNames } from "./cheer";
 import "./GameApp.css";
 
+/** Matches LEFT_BEHIND_CODE on the server: still on the results when the host started the next match. */
+const LEFT_BEHIND_CODE = 4101;
+
 // The worlds students can pick from. (From Milestone 10 the teacher's themes will be listed here.)
 const THEMES: { id: string; name: string; map: MapData }[] = [{ id: "unit-circle", name: "Unit Circle World", map: unitCircleMap as MapData }];
 
@@ -323,9 +326,27 @@ export default function GameApp() {
       if (!questionOpen.current) sceneRef.current?.setInputEnabled(true);
       room.send("resume");
     });
-    room.onLeave(() => {
-      // Only a leave we didn't ask for: the retries ran out.
-      if (roomRef.current === room) setConnection("lost");
+    room.onLeave((leaveCode) => {
+      if (roomRef.current !== room) return; // a leave we asked for
+      if (leaveCode === LEFT_BEHIND_CODE) {
+        // Still on the results when the host started the next match: back to the start screen.
+        const roomCode = (room.state as any)?.code ?? "";
+        forgetSession();
+        roomRef.current = null;
+        gameRef.current?.destroy(true);
+        gameRef.current = null;
+        sceneRef.current = null;
+        setView(null);
+        setCode(roomCode);
+        setError(
+          `The host started a new match in room ${roomCode} while you were still looking at the results. ` +
+            "You can join again with the same code once that match is over.",
+        );
+        setScreen("home");
+        return;
+      }
+      // Any other leave we didn't ask for: the retries ran out.
+      setConnection("lost");
     });
   }
 
@@ -550,8 +571,8 @@ export default function GameApp() {
 
           {isHost && watching.length > 0 && (
             <p className="lobby-watching">
-              {watching.length === 1 ? "1 player is" : `${watching.length} players are`} still looking at the results. Everyone joins the
-              match when you start, so you can wait for them.
+              {watching.length === 1 ? "1 player is" : `${watching.length} players are`} still looking at the results. If you start now,
+               they leave the room and miss this match, so you may want to wait for them.
             </p>
           )}
           {isHost ? (
@@ -581,7 +602,7 @@ export default function GameApp() {
     <div className="game">
       <div ref={hostRef} className="game-canvas" />
 
-      <div className="hud hud-top" hidden={view.phase === "ceremony" && view.ceremonyStage === "results"}>
+      <div className="hud hud-top">
         <div className="hud-title">{view.themeName}</div>
         <div className="hud-sub">
           Room {view.code} · {view.players.length} {view.players.length === 1 ? "player" : "players"}

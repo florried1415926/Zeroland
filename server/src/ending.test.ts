@@ -171,22 +171,27 @@ assert.equal(S(host).phase, "ceremony", "the host going to the lobby doesn't end
 const eve = await new Client(URL).joinById(host.roomId, { name: "Eve" });
 await sleep(200);
 assert.equal(me(eve).inLobby, true);
-// The host starts: everyone, including those still on the results, plays the new match with fresh scores
+// The host starts: players still on the results are left out and leave the room; the lobby plays with fresh scores
+const leftBehind = (r: Room) => new Promise<number>((res) => r.onLeave((code) => res(code)));
+const boLeft = leftBehind(bo), cyLeft = leftBehind(cy), deeLeft = leftBehind(dee);
 host.send("start");
 await sleep(400);
 assert.equal(S(host).phase, "playing");
 assert.equal(S(host).round, 2);
-assert.equal(S(host).players.size, 6);
+assert.deepEqual([await boLeft, await cyLeft, await deeLeft], [4101, 4101, 4101]);
+assert.deepEqual([...S(host).players.values()].map((p: any) => p.name).sort(), ["Ann", "Eve", "Host"]);
 assert.equal(S(host).results.length, 0);
-for (const r of [host, ann, bo, cy, dee, eve]) {
+for (const r of [host, ann, eve]) {
   const p = me(r);
   assert.deepEqual([p.living, p.treasure, p.supplies, p.hasShelter, p.progress.size, p.inLobby], [10, 0, 0, false, 0, false]);
 }
+await sleep(500);
+assert.equal(S(host).players.size, 3, "left-behind players are not held for reconnection");
 assert.ok(S(host).remainingMs > 18000);
 assert.equal((await answerNext(ann, "loc-30").catch(() => ({ correct: false }))).correct !== undefined, true);
 await eve.leave();
 
 console.log("ending tests passed");
-for (const r of [host, ann, bo, cy, dee]) await r.leave();
+for (const r of [host, ann]) await r.leave();
 await (server as any).gracefullyShutdown(false);
 process.exit(0);

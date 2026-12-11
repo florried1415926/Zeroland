@@ -111,6 +111,9 @@ const COLORS = [
 const LOBBY_RECONNECT_SECONDS = 30;
 const AFTER_MATCH_RECONNECT_SECONDS = 300;
 
+/** Close code for a player still on the results when the host started the next match. */
+export const LEFT_BEHIND_CODE = 4101;
+
 const REWARD_KIND = { food: "supply", water: "supply", shelter: "shelter", treasure: "treasure" } as const;
 
 export const MAX_PLAYERS = 40;
@@ -217,6 +220,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   /** The connection dropped without the player choosing to leave: hold their place. */
   onDrop(client: Client) {
     const player = this.state.players.get(client.sessionId);
+    if (!player) return; // removed on purpose (left behind at the start of the next match): nothing to hold
     if (player) player.connected = false;
     const seconds =
       this.state.phase === "lobby"
@@ -323,7 +327,16 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const fromResults = this.state.phase === "ceremony" && !!host?.inLobby;
     if (this.state.phase !== "lobby" && !fromResults) return;
     if (client.sessionId !== this.state.hostId) return client.send("denied", { message: "Only the host can start the match." });
-    if (fromResults) this.newRound();
+    if (fromResults) {
+      // Players still looking at the results are not in the new match: they leave the room.
+      for (const [id, p] of [...this.state.players.entries()] as [string, MatchPlayer][]) {
+        if (p.inLobby || !p.connected) continue;
+        this.state.players.delete(id);
+        this.priv.delete(id);
+        this.clients.getById(id)?.leave(LEFT_BEHIND_CODE);
+      }
+      this.newRound();
+    }
     // Spread everyone over open ground, not on top of each other.
     const placed: { x: number; y: number }[] = [];
     this.state.players.forEach((p: MatchPlayer) => {
