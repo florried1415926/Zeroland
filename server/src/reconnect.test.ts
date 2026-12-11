@@ -120,7 +120,7 @@ assert.equal(S(lobbyMate).players.get(liaId).connected, true);
 
 // 5. The rejoin pass is lost (new laptop, cleared browser): the same name and the room code get the held place back
 {
-  const h = await new Client(URL).create("match", { name: "Ms Deng", testSpawn: { x: 1200, y: 1300 } });
+  const h = await new Client(URL).create("match", { name: "Teacher", testSpawn: { x: 1200, y: 1300 } });
   const kid = await new Client(URL).joinById(h.roomId, { name: "Kim", testSpawn: near30 });
   await sleep(200);
   h.send("start");
@@ -144,12 +144,12 @@ assert.equal(S(lobbyMate).players.get(liaId).connected, true);
   await assert.rejects(new Client(URL).joinById(h.roomId, { name: "Kim" }));
 
   // The host comes back with the same name (any capitalization): same place, still host
-  const back = await new Client(URL).joinById(h.roomId, { name: "ms deng" });
+  const back = await new Client(URL).joinById(h.roomId, { name: "teacher" });
   await sleep(300);
   assert.equal(S(kid).players.size, 2, "no duplicate player");
   assert.equal(S(kid).players.get(hostId), undefined, "the old place is handed over, not copied");
   const me2 = S(back).players.get(back.sessionId);
-  assert.equal(me2.name, "Ms Deng");
+  assert.equal(me2.name, "Teacher");
   assert.equal(me2.connected, true);
   assert.equal(S(back).hostId, back.sessionId);
   assert.equal(S(back).phase, "playing");
