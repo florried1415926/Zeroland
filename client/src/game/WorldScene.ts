@@ -13,8 +13,18 @@ const RESOURCE_TYPES: ResourceType[] = ["food", "water", "shelter", "treasure"];
 const RESOURCE_NAMES: Record<ResourceType, string> = { food: "Food", water: "Water", shelter: "Shelter", treasure: "Treasure" };
 const FONT = "Inter, system-ui, sans-serif";
 
+export interface OtherPlayer {
+  id: string;
+  name: string;
+  color: number;
+  x: number;
+  y: number;
+}
+
 export interface SceneController {
   sendMove(x: number, y: number): void;
+  /** Everyone else in the room, as the server last reported them. */
+  otherPlayers(): OtherPlayer[];
   requestOpen(locationId: string): void;
   /** How many of a location's three questions this player has answered. */
   progressAt(locationId: string): number;
@@ -23,6 +33,7 @@ export interface SceneController {
 export interface WorldSceneOptions {
   map: MapData;
   playerName: string;
+  playerColor: number;
   start: { x: number; y: number };
   controller: SceneController;
 }
@@ -42,6 +53,7 @@ export class WorldScene extends Phaser.Scene {
   private lastSent = 0;
   private moved = false;
   private debugTarget: { x: number; y: number } | null = null;
+  private others = new Map<string, Phaser.GameObjects.Container>();
 
   constructor(opts: WorldSceneOptions) {
     super("world");
@@ -62,7 +74,7 @@ export class WorldScene extends Phaser.Scene {
     this.makeNearBanner();
 
     this.pos = { ...this.opts.start };
-    this.player = this.makePlayer(this.opts.playerName, 0x5b6cff);
+    this.player = this.makePlayer(this.opts.playerName, this.opts.playerColor).setDepth(10);
     this.player.setPosition(this.pos.x, this.pos.y);
 
     const cam = this.cameras.main;
@@ -125,11 +137,37 @@ export class WorldScene extends Phaser.Scene {
       this.moved = false;
     }
 
+    this.syncOthers(deltaMs);
+
     const near = nearestLocation(this.pos, this.opts.map);
     const nearId = near?.id ?? null;
     if (nearId !== this.nearId) {
       this.nearId = nearId;
       this.showNearBanner(near);
+    }
+  }
+
+  /** Draws everyone else, gliding each one toward the position the server last sent. */
+  private syncOthers(deltaMs: number) {
+    const seen = new Set<string>();
+    const blend = 1 - Math.exp(-deltaMs / 80);
+    for (const o of this.opts.controller.otherPlayers()) {
+      seen.add(o.id);
+      let sprite = this.others.get(o.id);
+      if (!sprite) {
+        sprite = this.makePlayer(o.name, o.color).setDepth(9).setPosition(o.x, o.y);
+        this.others.set(o.id, sprite);
+      }
+      const dx = o.x - sprite.x;
+      const dy = o.y - sprite.y;
+      if (Math.hypot(dx, dy) > 300) sprite.setPosition(o.x, o.y); // too far to glide: jump
+      else sprite.setPosition(sprite.x + dx * blend, sprite.y + dy * blend);
+    }
+    for (const [id, sprite] of this.others) {
+      if (!seen.has(id)) {
+        sprite.destroy();
+        this.others.delete(id);
+      }
     }
   }
 
@@ -234,6 +272,6 @@ export class WorldScene extends Phaser.Scene {
     const w = Math.max(80, tag.width + 28);
     tagBg.fillStyle(0x1f2a5c, 0.85);
     tagBg.fillRoundedRect(-w / 2, -PLAYER_RADIUS - 48, w, 36, 18);
-    return this.add.container(0, 0, [shadow, body, eyeL, eyeR, tagBg, tag]).setDepth(10);
+    return this.add.container(0, 0, [shadow, body, eyeL, eyeR, tagBg, tag]);
   }
 }

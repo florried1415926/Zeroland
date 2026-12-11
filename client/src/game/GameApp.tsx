@@ -5,19 +5,29 @@ import type { MapData } from "../../../shared/mapTypes";
 import type { DeniedMsg, InvalidMsg, PositionMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol";
 import unitCircleMap from "../../../shared/maps/unit-circle.json";
 import { SERVER_URL } from "../net";
-import { WorldScene } from "./WorldScene";
+import { WorldScene, type OtherPlayer } from "./WorldScene";
 import QuestionModal from "./QuestionModal";
 import "./GameApp.css";
 
-const MAP = unitCircleMap as MapData;
+// The worlds students can pick from. (From Milestone 10 the teacher's themes will be listed here.)
+const THEMES: { id: string; name: string; map: MapData }[] = [{ id: "unit-circle", name: "Unit Circle World", map: unitCircleMap as MapData }];
 
-interface Hud {
-  remainingMs: number;
+interface LobbyPlayer {
+  id: string;
+  name: string;
+  color: number;
+  joinOrder: number;
+}
+
+interface View {
+  code: string;
+  themeId: string;
+  themeName: string;
   phase: string;
-  living: number;
-  treasure: number;
-  supplies: number;
-  hasShelter: boolean;
+  hostId: string;
+  remainingMs: number;
+  players: LobbyPlayer[];
+  me: { living: number; treasure: number; supplies: number; hasShelter: boolean } | null;
 }
 
 /** Resolves once the server's first update, which holds this player, has arrived.
@@ -41,8 +51,28 @@ function clock(ms: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+const hex = (c: number) => `#${c.toString(16).padStart(6, "0")}`;
+
+function readView(room: Room): View {
+  const s = room.state as any;
+  const players: LobbyPlayer[] = [];
+  s.players?.forEach((p: any, id: string) => players.push({ id, name: p.name, color: p.color, joinOrder: p.joinOrder }));
+  players.sort((a, b) => a.joinOrder - b.joinOrder);
+  const me = s.players?.get(room.sessionId);
+  return {
+    code: s.code,
+    themeId: s.themeId,
+    themeName: s.themeName,
+    phase: s.phase,
+    hostId: s.hostId,
+    remainingMs: s.remainingMs,
+    players,
+    me: me ? { living: me.living, treasure: me.treasure, supplies: me.supplies, hasShelter: me.hasShelter } : null,
+  };
+}
+
 export default function GameApp() {
-  const [screen, setScreen] = useState<"start" | "connecting" | "playing">("start");
+  const [screen, setScreen] = useState<"home" | "connecting" | "room">("home");
   const [name, setName] = useState(() => {
     try {
       return localStorage.getItem("zeroland-name") ?? "";
@@ -50,8 +80,10 @@ export default function GameApp() {
       return "";
     }
   });
+  const [themeId, setThemeId] = useState(THEMES[0].id);
+  const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [hud, setHud] = useState<Hud | null>(null);
+  const [view, setView] = useState<View | null>(null);
   const [question, setQuestion] = useState<QuestionMsg | null>(null);
   const [result, setResult] = useState<ResultMsg | null>(null);
   const [invalid, setInvalid] = useState<string | null>(null);
@@ -68,44 +100,48 @@ export default function GameApp() {
     window.setTimeout(() => setToast((t) => (t === msg ? null : t)), 2500);
   }, []);
 
-  async function start() {
-    const trimmed = name.trim().slice(0, 20);
-    if (!trimmed) return;
+  function rememberName(n: string) {
     try {
-      localStorage.setItem("zeroland-name", trimmed);
+      localStorage.setItem("zeroland-name", n);
     } catch {
       /* private browsing: fine */
     }
+  }
+
+  async function enter(how: "create" | "join") {
+    const trimmed = name.trim().slice(0, 20);
+    if (!trimmed) return setError("Type your name first.");
+    const roomCode = code.trim().toUpperCase();
+    if (how === "join" && !/^[A-Z]{5}$/.test(roomCode)) return setError("A room code is 5 letters, like KHPWA.");
+    rememberName(trimmed);
     setScreen("connecting");
     setError(null);
+    let room: Room | null = null;
     try {
-      const room = await new Client(SERVER_URL).create("match", { name: trimmed, themeId: MAP.id });
+      const client = new Client(SERVER_URL);
+      room = how === "create" ? await client.create("match", { name: trimmed, themeId }) : await client.joinById(roomCode, { name: trimmed });
       roomRef.current = room;
       wireRoom(room);
       await firstStateWithMe(room);
-      setScreen("playing");
-    } catch {
-      roomRef.current?.leave();
+      setView(readView(room));
+      setScreen("room");
+    } catch (e) {
+      room?.leave();
       roomRef.current = null;
-      setError("Couldn't reach the game server. It may be waking up: try again in a minute.");
-      setScreen("start");
+      const msg = String((e as Error)?.message ?? "");
+      if (how === "join" && /not found|invalid|no rooms/i.test(msg)) setError(`There's no room with the code ${roomCode}. Check the code with the person who made it.`);
+      else if (how === "join" && /locked|started|full/i.test(msg)) setError("That match has already started, so it can't be joined.");
+      else setError("Couldn't reach the game server. It may be waking up: try again in a minute.");
+      setScreen("home");
     }
   }
 
   function wireRoom(room: Room) {
-    room.onStateChange((state: any) => {
-      const me = state.players?.get(room.sessionId);
-      if (!me) return;
-      setHud({
-        remainingMs: state.remainingMs,
-        phase: state.phase,
-        living: me.living,
-        treasure: me.treasure,
-        supplies: me.supplies,
-        hasShelter: me.hasShelter,
-      });
+    room.onStateChange(() => {
+      const v = readView(room);
+      setView(v);
       sceneRef.current?.refreshBanner();
-      if (state.phase === "ended") {
+      if (v.phase === "ended") {
         setQuestion(null);
         setResult(null);
         sceneRef.current?.setInputEnabled(false);
@@ -131,23 +167,36 @@ export default function GameApp() {
       showToast(m.message);
     });
     room.onMessage("position", (p: PositionMsg) => sceneRef.current?.setPlayerPosition(p.x, p.y));
-    room.onLeave(() => showToast("Disconnected from the game server."));
+    room.onLeave(() => {
+      if (roomRef.current === room) showToast("Disconnected from the game server.");
+    });
   }
 
-  // Start Phaser once the room is ready, at the spawn point the server chose.
+  const playing = screen === "room" && (view?.phase === "playing" || view?.phase === "ended");
+
+  // Start Phaser when the match starts, at the spot the server chose.
   useEffect(() => {
-    if (screen !== "playing" || !roomRef.current || gameRef.current) return;
+    if (!playing || !roomRef.current || gameRef.current) return;
     const room = roomRef.current;
     const me = (room.state as any)?.players?.get?.(room.sessionId);
     if (!me) return;
+    const theme = THEMES.find((t) => t.id === (room.state as any).themeId) ?? THEMES[0];
     const scene = new WorldScene({
-      map: MAP,
+      map: theme.map,
       playerName: me.name,
+      playerColor: me.color,
       start: { x: me.x, y: me.y },
       controller: {
         sendMove: (x, y) => room.send("move", { x, y }),
         requestOpen: (locationId) => room.send("open", { locationId }),
         progressAt: (locationId) => (room.state as any).players.get(room.sessionId)?.progress?.get(locationId) ?? 0,
+        otherPlayers: () => {
+          const out: OtherPlayer[] = [];
+          (room.state as any).players.forEach((p: any, id: string) => {
+            if (id !== room.sessionId) out.push({ id, name: p.name, color: p.color, x: p.x, y: p.y });
+          });
+          return out;
+        },
       },
     });
     sceneRef.current = scene;
@@ -158,7 +207,7 @@ export default function GameApp() {
       scale: { mode: Phaser.Scale.RESIZE, width: "100%", height: "100%" },
       scene,
     });
-  }, [screen]);
+  }, [playing]);
 
   useEffect(
     () => () => {
@@ -167,6 +216,14 @@ export default function GameApp() {
     },
     [],
   );
+
+  function leaveRoom() {
+    const room = roomRef.current;
+    roomRef.current = null;
+    room?.leave();
+    setView(null);
+    setScreen("home");
+  }
 
   function closeQuestion() {
     roomRef.current?.send("close");
@@ -182,13 +239,14 @@ export default function GameApp() {
     roomRef.current?.send("open", { locationId: question.locationId });
   }
 
-  if (screen !== "playing") {
+  // ---------- Home: name, world, create or join ----------
+  if (screen !== "room" || !view) {
+    const busy = screen === "connecting";
     return (
       <div className="start">
         <div className="start-card">
-          <img src="/icons/treasure.svg" alt="" width={64} height={64} />
+          <img src="/icons/treasure.svg" alt="" width={56} height={56} />
           <h1>Zeroland</h1>
-          <p className="start-theme">{MAP.name}</p>
           <label className="start-label" htmlFor="name">
             Your name
           </label>
@@ -200,47 +258,130 @@ export default function GameApp() {
             autoFocus
             placeholder="e.g. Alex"
             onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && start()}
           />
-          <button className="primary start-button" disabled={!name.trim() || screen === "connecting"} onClick={start}>
-            {screen === "connecting" ? "Connecting…" : "Start a practice match"}
-          </button>
+
+          <div className="start-section">
+            <div className="start-section-title">Make a new room</div>
+            <div className="theme-list" role="radiogroup" aria-label="World">
+              {THEMES.map((t) => (
+                <button
+                  key={t.id}
+                  role="radio"
+                  aria-checked={themeId === t.id}
+                  className={`theme-card ${themeId === t.id ? "theme-card-on" : ""}`}
+                  onClick={() => setThemeId(t.id)}
+                >
+                  {t.name}
+                </button>
+              ))}
+            </div>
+            <button className="primary start-button" disabled={busy || !name.trim()} onClick={() => enter("create")}>
+              Create a room
+            </button>
+          </div>
+
+          <div className="start-or">or</div>
+
+          <div className="start-section">
+            <div className="start-section-title">Join a friend's room</div>
+            <div className="join-row">
+              <input
+                className="start-input code-input"
+                value={code}
+                maxLength={5}
+                placeholder="CODE"
+                aria-label="Room code"
+                autoCapitalize="characters"
+                spellCheck={false}
+                onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z]/g, ""))}
+                onKeyDown={(e) => e.key === "Enter" && enter("join")}
+              />
+              <button className="secondary" disabled={busy || !name.trim() || code.length !== 5} onClick={() => enter("join")}>
+                Join
+              </button>
+            </div>
+          </div>
+
+          {busy && <p className="start-note">Connecting…</p>}
           {error && <p className="start-error">{error}</p>}
-          <p className="start-note">
-            7 minutes. Walk to food, water, shelter and treasure, press <kbd>E</kbd>, and answer questions to score.
-          </p>
         </div>
       </div>
     );
   }
 
-  const total = hud ? hud.living + hud.treasure : 0;
-  const low = hud ? hud.remainingMs < 60_000 : false;
+  // ---------- Lobby: code, players, host starts ----------
+  if (view.phase === "lobby") {
+    const isHost = view.hostId === roomRef.current?.sessionId;
+    const hostName = view.players.find((p) => p.id === view.hostId)?.name ?? "the host";
+    return (
+      <div className="start">
+        <div className="start-card lobby-card">
+          <div className="lobby-world">{view.themeName}</div>
+          <div className="lobby-code-label">Room code</div>
+          <div className="lobby-code" aria-label={`Room code ${view.code.split("").join(" ")}`}>
+            {view.code}
+          </div>
+          <p className="start-note">Others open this website, type their name, and join with this code.</p>
+
+          <div className="lobby-count">
+            {view.players.length} {view.players.length === 1 ? "player" : "players"} in the room
+          </div>
+          <ul className="lobby-players">
+            {view.players.map((p) => (
+              <li key={p.id}>
+                <span className="dot" style={{ background: hex(p.color) }} />
+                <span className="lobby-name">{p.name}</span>
+                {p.id === roomRef.current?.sessionId && <span className="tag">You</span>}
+                {p.id === view.hostId && <span className="tag tag-host">Host</span>}
+              </li>
+            ))}
+          </ul>
+
+          {isHost ? (
+            <button className="primary start-button" onClick={() => roomRef.current?.send("start")}>
+              Start the match
+            </button>
+          ) : (
+            <p className="lobby-wait">Waiting for {hostName} to start the match…</p>
+          )}
+          <button className="secondary start-button lobby-leave" onClick={leaveRoom}>
+            Leave room
+          </button>
+        </div>
+        {toast && <div className="toast">{toast}</div>}
+      </div>
+    );
+  }
+
+  // ---------- The match ----------
+  const me = view.me;
+  const total = me ? me.living + me.treasure : 0;
+  const low = view.remainingMs < 60_000;
 
   return (
     <div className="game">
       <div ref={hostRef} className="game-canvas" />
 
       <div className="hud hud-top">
-        <div className="hud-title">{MAP.name}</div>
-        <div className="hud-sub">Practice match</div>
+        <div className="hud-title">{view.themeName}</div>
+        <div className="hud-sub">
+          Room {view.code} · {view.players.length} {view.players.length === 1 ? "player" : "players"}
+        </div>
       </div>
 
-      {hud && (
-        <div className={`hud hud-timer ${low ? "hud-timer-low" : ""}`} aria-label="Time left">
-          {clock(hud.remainingMs)}
-        </div>
-      )}
+      <div className={`hud hud-timer ${low ? "hud-timer-low" : ""}`} aria-label="Time left">
+        {clock(view.remainingMs)}
+      </div>
 
-      {hud && (
+      {me && (
         <div className="hud hud-score">
           <div className="score-row">
             <span className="score-label">Living</span>
-            <span className="score-value">{hud.living}</span>
+            <span className="score-value">{me.living}</span>
           </div>
           <div className="score-row">
             <span className="score-label">Treasure</span>
-            <span className="score-value">{hud.treasure}</span>
+            <span className="score-value">{me.treasure}</span>
           </div>
           <div className="score-row score-total">
             <span className="score-label">Total</span>
@@ -248,10 +389,10 @@ export default function GameApp() {
           </div>
           <div className="score-items">
             <span title="Supplies (food and water)">
-              <img src="/icons/food.svg" alt="" width={20} height={20} /> {hud.supplies} {hud.supplies === 1 ? "supply" : "supplies"}
+              <img src="/icons/food.svg" alt="" width={20} height={20} /> {me.supplies} {me.supplies === 1 ? "supply" : "supplies"}
             </span>
-            <span title="Shelter" className={hud.hasShelter ? "" : "missing"}>
-              <img src="/icons/shelter.svg" alt="" width={20} height={20} /> {hud.hasShelter ? "Shelter ✓" : "No shelter"}
+            <span title="Shelter" className={me.hasShelter ? "" : "missing"}>
+              <img src="/icons/shelter.svg" alt="" width={20} height={20} /> {me.hasShelter ? "Shelter ✓" : "No shelter"}
             </span>
           </div>
         </div>
@@ -289,26 +430,27 @@ export default function GameApp() {
         />
       )}
 
-      {hud?.phase === "ended" && (
+      {view.phase === "ended" && me && (
         <div className="modal-backdrop">
           <div className="modal end-card">
             <div className="end-title">Time's up!</div>
             <div className="end-scores">
               <div>
                 <span>Living</span>
-                <strong>{hud.living}</strong>
+                <strong>{me.living}</strong>
               </div>
               <div>
                 <span>Treasure</span>
-                <strong>{hud.treasure}</strong>
+                <strong>{me.treasure}</strong>
               </div>
               <div className="end-total">
                 <span>Total</span>
                 <strong>{total}</strong>
               </div>
             </div>
+            <p className="start-note">The leaderboard and winner ceremony come in a later version.</p>
             <button className="primary" onClick={() => window.location.reload()}>
-              Play again
+              Back to the start
             </button>
           </div>
         </div>

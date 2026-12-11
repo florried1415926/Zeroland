@@ -316,3 +316,71 @@ kbd {
 .end-scores { display: grid; gap: 8px; margin-bottom: 22px; font-size: 18px; }
 .end-scores div { display: flex; justify-content: space-between; padding: 0 24px; }
 .end-total { border-top: 1px solid #e0e0e0; padding-top: 10px !important; font-size: 24px; }
+
+/* ---------- Home and lobby ---------- */
+
+.start-section { margin-top: 18px; text-align: left; }
+.start-section-title { font-weight: 700; margin-bottom: 8px; }
+.start-or { margin: 16px 0 0; color: #5f6368; font-size: 14px; }
+
+.theme-list { display: grid; gap: 8px; margin-bottom: 10px; }
+
+.theme-card {
+  font: inherit;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 2px solid #dadce0;
+  background: #fff;
+  color: #1d1d1f;
+  cursor: pointer;
+}
+
+.theme-card-on { border-color: #2f6fd8; background: #f4f8ff; font-weight: 600; }
+
+.join-row { display: flex; gap: 8px; }
+.join-row .code-input { margin-bottom: 0; letter-spacing: 0.3em; text-transform: uppercase; font-weight: 700; }
+.join-row .secondary { flex: none; }
+
+.lobby-card { text-align: center; }
+.lobby-world { color: #5f6368; font-weight: 600; }
+.lobby-code-label { margin-top: 14px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: #5f6368; }
+
+.lobby-code {
+  font-size: 56px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  margin: 2px 0 4px;
+  padding-left: 0.18em;
+  font-variant-numeric: tabular-nums;
+}
+
+.lobby-count { margin-top: 20px; font-weight: 700; text-align: left; }
+
+.lobby-players {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 18px;
+  max-height: 260px;
+  overflow: auto;
+  text-align: left;
+  border: 1px solid #e0e0e0;
+  border-radius: 10px;
+}
+
+.lobby-players li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #f1f3f4;
+}
+
+.lobby-players li:last-child { border-bottom: none; }
+.dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.lobby-name { flex: 1; }
+.tag { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #f1f3f4; color: #3c4043; }
+.tag-host { background: #fff3b0; color: #7a5a00; }
+.lobby-wait { color: #3c4043; font-weight: 600; margin: 0 0 4px; }
+.lobby-leave { margin-top: 10px; }
+.start .toast { position: fixed; }

@@ -1,4 +1,4 @@
-import { Room, type Client } from "colyseus";
+import { Room, matchMaker, type Client } from "colyseus";
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import type { MapLocation } from "../../../shared/mapTypes.js";
 import { INTERACT_RADIUS, PLAYER_SPEED, randomSpawn, resolveCollisions } from "../../../shared/movement.js";
@@ -7,11 +7,14 @@ import { checkMathAnswer } from "../answers.js";
 import { LEVELS, loadTheme, type Question, type Theme } from "../content.js";
 import { DEFAULT_SETTINGS, type GameSettings } from "../settings.js";
 
-// Milestone 3: the server runs a match. It owns the clock, checks every answer,
-// and keeps every score, so nothing a browser sends can change a score directly.
+// One room = one match: a lobby while players join with the room code, then a
+// 7-minute match. The server owns the clock, checks every answer and keeps every
+// score, so nothing a browser sends can change a score directly.
 
 export const MatchPlayer = schema({
   name: t.string(),
+  color: t.number(),
+  joinOrder: t.number(),
   x: t.number(),
   y: t.number(),
   living: t.number(),
@@ -24,9 +27,11 @@ export const MatchPlayer = schema({
 export type MatchPlayer = SchemaType<typeof MatchPlayer>;
 
 export const MatchState = schema({
+  code: t.string(),
   themeId: t.string(),
   themeName: t.string(),
-  phase: t.string(), // "playing" | "ended"
+  phase: t.string(), // "lobby" | "playing" | "ended"
+  hostId: t.string(),
   remainingMs: t.number(),
   players: t.map(MatchPlayer),
 }, "MatchState");
@@ -43,28 +48,47 @@ interface PrivateInfo {
 
 const testMode = () => process.env.ZEROLAND_TEST === "1";
 
+// Room codes: 5 capital letters, without I, L and O (easily mixed up with 1 and 0).
+const CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ";
+const CODE_LENGTH = 5;
+
+// Distinct, readable character colors, handed out in joining order.
+const COLORS = [
+  0x5b6cff, 0xe2463b, 0x2e9e5b, 0xf29b1d, 0x9b4dca, 0x1ba3b8, 0xd94c8a, 0x6d8a1f,
+  0x3f51b5, 0xc0392b, 0x00897b, 0xef6c00, 0x7b1fa2, 0x0277bd, 0xad1457, 0x558b2f,
+  0x5d4037, 0x455a64, 0xf4511e, 0x6a1b9a, 0x00838f, 0xc62828, 0x2e7d32, 0x283593,
+  0x8e24aa, 0x00acc1, 0xd81b60, 0x7cb342, 0xfb8c00, 0x546e7a,
+];
+
 const REWARD_KIND = { food: "supply", water: "supply", shelter: "shelter", treasure: "treasure" } as const;
 
+export const MAX_PLAYERS = 40;
+
 export class MatchRoom extends Room<{ state: MatchState }> {
-  maxClients = 40;
+  maxClients = MAX_PLAYERS;
   private theme!: Theme;
   private settings: GameSettings = DEFAULT_SETTINGS;
   private endsAt = 0;
+  private joinCounter = 0;
   private priv = new Map<string, PrivateInfo>();
 
-  onCreate(options: { themeId?: string; testMatchSeconds?: number }) {
+  async onCreate(options: { themeId?: string; testMatchSeconds?: number }) {
     this.theme = loadTheme(options?.themeId ?? "unit-circle");
     // Automated tests may shorten the match; never honoured in normal use.
     if (testMode() && options?.testMatchSeconds) this.settings = { ...this.settings, matchSeconds: options.testMatchSeconds };
+
+    this.roomId = await this.uniqueCode();
     this.setState(new MatchState());
+    this.state.code = this.roomId;
     this.state.themeId = this.theme.map.id;
     this.state.themeName = this.theme.map.name;
-    this.state.phase = "playing";
-    this.endsAt = Date.now() + this.settings.matchSeconds * 1000;
+    this.state.phase = "lobby";
+    this.state.hostId = "";
     this.state.remainingMs = this.settings.matchSeconds * 1000;
 
     this.clock.setInterval(() => this.tick(), 250);
 
+    this.onMessage("start", (client) => this.onStart(client));
     this.onMessage("move", (client, msg: MoveMsg) => this.onMove(client, msg));
     this.onMessage("open", (client, msg: OpenMsg) => this.onOpen(client, msg));
     this.onMessage("answer", (client, msg: AnswerMsg) => this.onAnswer(client, msg));
@@ -74,23 +98,92 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     });
   }
 
+  private async uniqueCode(): Promise<string> {
+    for (let i = 0; i < 50; i++) {
+      let code = "";
+      for (let j = 0; j < CODE_LENGTH; j++) code += CODE_LETTERS[Math.floor(Math.random() * CODE_LETTERS.length)];
+      const taken = await matchMaker.query({ roomId: code });
+      if (taken.length === 0) return code;
+    }
+    throw new Error("Couldn't find a free room code");
+  }
+
   onJoin(client: Client, options?: { name?: string; testSpawn?: { x: number; y: number } }) {
-    const pos = testMode() && options?.testSpawn ? options.testSpawn : randomSpawn(this.theme.map);
+    if (this.state.phase !== "lobby") throw new Error("This match has already started.");
     const player = new MatchPlayer();
-    player.name = String(options?.name ?? "Player").trim().slice(0, 20) || "Player";
-    player.x = pos.x;
-    player.y = pos.y;
+    player.name = this.uniqueName(String(options?.name ?? ""));
+    player.joinOrder = this.joinCounter++;
+    player.color = this.freeColor();
     player.living = this.settings.startingLiving;
     player.treasure = 0;
     player.supplies = 0;
     player.hasShelter = false;
+    if (testMode() && options?.testSpawn) {
+      player.x = options.testSpawn.x;
+      player.y = options.testSpawn.y;
+    }
     this.state.players.set(client.sessionId, player);
     this.priv.set(client.sessionId, { open: null, pending: new Map(), seen: new Set(), lastMoveAt: Date.now() });
+    if (!this.state.hostId) this.state.hostId = client.sessionId;
   }
 
   onLeave(client: Client) {
     this.state.players.delete(client.sessionId);
     this.priv.delete(client.sessionId);
+    if (this.state.hostId === client.sessionId) {
+      // The next player to have joined becomes host.
+      let next = "";
+      let order = Infinity;
+      this.state.players.forEach((p: MatchPlayer, id: string) => {
+        if (p.joinOrder < order) {
+          order = p.joinOrder;
+          next = id;
+        }
+      });
+      this.state.hostId = next;
+    }
+  }
+
+  /** Names stay as typed; a repeated name gets a number: Alex, Alex 2, Alex 3. */
+  private uniqueName(raw: string): string {
+    const base = raw.replace(/\s+/g, " ").trim().slice(0, 20) || "Player";
+    const taken = new Set<string>();
+    this.state.players.forEach((p: MatchPlayer) => taken.add(p.name.toLowerCase()));
+    if (!taken.has(base.toLowerCase())) return base;
+    for (let n = 2; ; n++) {
+      const name = `${base} ${n}`;
+      if (!taken.has(name.toLowerCase())) return name;
+    }
+  }
+
+  private freeColor(): number {
+    const used = new Set<number>();
+    this.state.players.forEach((p: MatchPlayer) => used.add(p.color));
+    return COLORS.find((c) => !used.has(c)) ?? COLORS[this.joinCounter % COLORS.length];
+  }
+
+  private onStart(client: Client) {
+    if (this.state.phase !== "lobby") return;
+    if (client.sessionId !== this.state.hostId) return client.send("denied", { message: "Only the host can start the match." });
+    // Spread everyone over open ground, not on top of each other.
+    const placed: { x: number; y: number }[] = [];
+    this.state.players.forEach((p: MatchPlayer) => {
+      if (testMode() && (p.x || p.y)) {
+        placed.push({ x: p.x, y: p.y });
+        return;
+      }
+      let pos = randomSpawn(this.theme.map);
+      for (let i = 0; i < 30 && placed.some((q) => Math.hypot(q.x - pos.x, q.y - pos.y) < 90); i++) pos = randomSpawn(this.theme.map);
+      placed.push(pos);
+      p.x = pos.x;
+      p.y = pos.y;
+    });
+    const now = Date.now();
+    for (const info of this.priv.values()) info.lastMoveAt = now;
+    this.state.phase = "playing";
+    this.endsAt = now + this.settings.matchSeconds * 1000;
+    this.state.remainingMs = this.settings.matchSeconds * 1000;
+    this.lock(); // no joining once the match has started
   }
 
   private tick() {
@@ -133,6 +226,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const player = this.state.players.get(client.sessionId);
     const p = this.priv.get(client.sessionId);
     if (!player || !p) return;
+    if (this.state.phase === "lobby") return client.send("denied", { message: "The match hasn't started yet." });
     if (this.state.phase !== "playing") return client.send("denied", { message: "The match is over." });
     const location = this.theme.map.locations.find((l) => l.id === msg?.locationId);
     if (!location) return;

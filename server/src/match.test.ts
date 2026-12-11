@@ -56,6 +56,9 @@ async function walkTo(room: Room, x: number, y: number) {
 const client = new Client(URL);
 const near30 = { x: loc("loc-30").x - 60, y: loc("loc-30").y + 20 };
 const room = await client.create("match", { name: "Tester", testSpawn: near30 });
+await sleep(200);
+assert.equal((room.state as any).phase, "lobby");
+room.send("start");
 await sleep(300);
 const me = () => (room.state as any).players.get(room.sessionId);
 
@@ -176,7 +179,9 @@ await room.leave();
 // The match ends when the time runs out, and nothing can be opened after
 {
   const short = await new Client(URL).create("match", { name: "Timer", testMatchSeconds: 2, testSpawn: near30 });
-  await sleep(2600);
+  await sleep(200);
+  short.send("start");
+  await sleep(2800);
   assert.equal((short.state as any).phase, "ended");
   assert.equal((short.state as any).remainingMs, 0);
   const denied = next<{ message: string }>(short, "denied");

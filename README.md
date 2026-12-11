@@ -14,9 +14,13 @@ A browser-based multiplayer math and computer science game for one high school c
 
 In production the server also serves the built web page, so everything runs as one Render web service at one address.
 
+## Milestone 4: rooms with codes
+
+The main page (`/`) asks for a name, then either **Create a room** (after picking a world) or **Join** with a 5-letter room code (no I, L or O). The room's lobby shows the code and everyone who has joined; repeated names get a number (Alex, Alex 2) and each player gets a different color. Only the host (the creator) can start; if the host leaves the lobby, the next player to have joined becomes host. Once the match starts the room is locked, players are spread over open ground, and everyone sees everyone else move. Each room is its own match with its own clock and scores.
+
 ## Milestone 3: a practice match
 
-The main page (`/`) asks for a name and starts a 7-minute practice match for one player. The server runs the clock, checks every answer and keeps every score:
+In a match, the server runs the clock, checks every answer and keeps every score:
 
 - Walk to a location and press **E** (or click it) to open its next question: fundamental, then medium, then hard.
 - Multiple-choice questions have their options shuffled for each student. Exact-math questions have a π, √, ° keypad; typing `pi`, `sqrt` or `deg` works too, and decimals are refused.
