@@ -123,6 +123,9 @@ for (const r of [host, ann, bo, cy, dee]) {
 // Ranking with ties
 const results = [...S(host).results].map((r: any) => [r.name, r.total, r.rank, r.step]);
 assert.deepEqual(results, [["Bo", 19, 1, 1], ["Host", 14, 2, 2], ["Ann", 14, 2, 2], ["Cy", 10, 4, 3], ["Dee", 10, 4, 3]]);
+// Counts for the fact line: correct answers, hard ones, hungry checkpoints (none in this match)
+const facts = Object.fromEntries([...S(host).results].map((r: any) => [r.name, [r.correct, r.hardCorrect, r.hungry]]));
+assert.deepEqual(facts, { Bo: [2, 0, 0], Host: [1, 0, 0], Ann: [2, 0, 0], Cy: [1, 0, 0], Dee: [0, 0, 0] });
 
 // Stages: gather → third → second → first → results; podium walk-ups (ties side by side)
 await waitFor(() => S(host).ceremonyStage === "third", 3000, "third place");
@@ -146,24 +149,42 @@ assert.equal(me(bo).y, podium.first.y);
 await sleep(1200);
 assert.equal(S(host).ceremonyStage, "results", "the results stay up");
 
-// Play again: only the host; back to the lobby with scores reset, same players, then a new match works
+// Play again: each player goes back to the lobby on their own; the others keep watching the results.
 ann.send("again");
 await sleep(200);
 assert.equal(S(host).phase, "ceremony");
+assert.equal(me(ann).inLobby, true);
+assert.equal(me(bo).inLobby, false);
+assert.equal(S(host).results.length, 5, "results stay up for those still watching");
+// Only the host can start, and only from the lobby
+ann.send("start");
+await sleep(200);
+assert.equal(S(host).phase, "ceremony");
+host.send("start");
+await sleep(200);
+assert.equal(S(host).phase, "ceremony", "the host must go to the lobby first");
 host.send("again");
-await sleep(300);
-assert.equal(S(host).phase, "lobby");
-assert.equal(S(host).players.size, 5);
-for (const r of [host, ann, bo, cy, dee]) {
-  const p = me(r);
-  assert.deepEqual([p.living, p.treasure, p.supplies, p.hasShelter, p.progress.size], [10, 0, 0, false, 0]);
-}
-assert.equal(S(host).results.length, 0);
+await sleep(200);
+assert.equal(me(host).inLobby, true);
+assert.equal(S(host).phase, "ceremony", "the host going to the lobby doesn't end anyone's results");
+// A newcomer can join while the results are up, and waits in the lobby
+const eve = await new Client(URL).joinById(host.roomId, { name: "Eve" });
+await sleep(200);
+assert.equal(me(eve).inLobby, true);
+// The host starts: everyone, including those still on the results, plays the new match with fresh scores
 host.send("start");
 await sleep(400);
 assert.equal(S(host).phase, "playing");
+assert.equal(S(host).round, 2);
+assert.equal(S(host).players.size, 6);
+assert.equal(S(host).results.length, 0);
+for (const r of [host, ann, bo, cy, dee, eve]) {
+  const p = me(r);
+  assert.deepEqual([p.living, p.treasure, p.supplies, p.hasShelter, p.progress.size, p.inLobby], [10, 0, 0, false, 0, false]);
+}
 assert.ok(S(host).remainingMs > 18000);
 assert.equal((await answerNext(ann, "loc-30").catch(() => ({ correct: false }))).correct !== undefined, true);
+await eve.leave();
 
 console.log("ending tests passed");
 for (const r of [host, ann, bo, cy, dee]) await r.leave();

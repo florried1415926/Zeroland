@@ -27,6 +27,8 @@ export const MatchPlayer = schema({
   treasureLocked: t.boolean(),
   /** location id → how many of its three questions this player has answered correctly */
   progress: t.map("number"),
+  /** After a match: this player chose "Play again" and is waiting in the lobby while others may still watch the results */
+  inLobby: t.boolean(),
 }, "MatchPlayer");
 export type MatchPlayer = SchemaType<typeof MatchPlayer>;
 
@@ -42,6 +44,11 @@ export const FinalResult = schema({
   rank: t.number(),
   /** Podium step 1, 2 or 3 for the top three different totals (ties share a step); 0 = not on the podium */
   step: t.number(),
+  /** For the "fact line" under a player's own result */
+  correct: t.number(),
+  hardCorrect: t.number(),
+  /** Checkpoints where the player had no supply and lost living points */
+  hungry: t.number(),
 }, "FinalResult");
 export type FinalResult = SchemaType<typeof FinalResult>;
 
@@ -65,6 +72,8 @@ export const MatchState = schema({
   ceremonyStage: t.string(),
   results: t.array(FinalResult),
   players: t.map(MatchPlayer),
+  /** Counts up each time a match starts, so pages know to start a fresh map */
+  round: t.number(),
 }, "MatchState");
 export type MatchState = SchemaType<typeof MatchState>;
 
@@ -75,7 +84,14 @@ interface PrivateInfo {
   pending: Map<string, string>;
   seen: Set<string>;
   lastMoveAt: number;
+  /** Counted for the fact line on the results screen */
+  stats: { correct: number; hardCorrect: number; hungry: number };
 }
+
+const freshInfo = (): PrivateInfo => ({
+  open: null, pending: new Map(), seen: new Set(), lastMoveAt: Date.now(),
+  stats: { correct: 0, hardCorrect: 0, hungry: 0 },
+});
 
 const testMode = () => process.env.ZEROLAND_TEST === "1";
 
@@ -131,6 +147,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.state.shelterPenalty = this.settings.shelterPenalty;
     this.state.teleportLeftMs = (this.settings.matchSeconds - this.settings.teleportSeconds) * 1000;
     this.state.ceremonyStage = "";
+    this.state.round = 0;
     this.resetCheckpointClock();
 
     this.clock.setInterval(() => this.tick(), 250);
@@ -141,12 +158,15 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.onMessage("answer", (client, msg: AnswerMsg) => this.onAnswer(client, msg));
     // Sent by the page after it reconnects: resend what it needs to carry on.
     this.onMessage("resume", (client) => this.onResume(client));
-    // Host only: jump straight to the leaderboard, or take everyone back to the lobby for another round.
+    // Host only: jump straight to the leaderboard.
     this.onMessage("skip", (client) => {
       if (client.sessionId === this.state.hostId && this.state.phase === "ceremony") this.showStage("results");
     });
+    // Anyone, once the results are up: go back to the lobby on your own. Others keep watching the
+    // results as long as they like; the host starts the next match from the lobby.
     this.onMessage("again", (client) => {
-      if (client.sessionId === this.state.hostId && this.state.phase === "ceremony") this.newRound();
+      const player = this.state.players.get(client.sessionId);
+      if (player && this.state.phase === "ceremony" && this.state.ceremonyStage === "results") player.inLobby = true;
     });
     this.onMessage("close", (client) => {
       const p = this.priv.get(client.sessionId);
@@ -165,13 +185,15 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   }
 
   onJoin(client: Client, options?: { name?: string; testSpawn?: { x: number; y: number } }) {
-    if (this.state.phase !== "lobby") {
-      // After the start, only someone whose place is being held can come back in, by typing the same name.
-      const oldId = this.heldPlaceFor(String(options?.name ?? ""));
-      if (!oldId) throw new Error("This match has already started.");
-      this.takeOver(oldId, client);
+    // While the results are up, newcomers can join and wait in the lobby for the next match.
+    const lobbyOpen = this.state.phase === "lobby" || this.state.phase === "ceremony";
+    const heldId = this.state.phase === "lobby" ? null : this.heldPlaceFor(String(options?.name ?? ""));
+    if (heldId) {
+      this.takeOver(heldId, client);
       return;
     }
+    // During a match, only someone whose place is being held can come back in, by typing the same name.
+    if (!lobbyOpen) throw new Error("This match has already started.");
     const player = new MatchPlayer();
     player.name = this.uniqueName(String(options?.name ?? ""));
     player.joinOrder = this.joinCounter++;
@@ -182,12 +204,13 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     player.hasShelter = false;
     player.connected = true;
     player.treasureLocked = false;
+    player.inLobby = this.state.phase === "ceremony";
     if (testMode() && options?.testSpawn) {
       player.x = options.testSpawn.x;
       player.y = options.testSpawn.y;
     }
     this.state.players.set(client.sessionId, player);
-    this.priv.set(client.sessionId, { open: null, pending: new Map(), seen: new Set(), lastMoveAt: Date.now() });
+    this.priv.set(client.sessionId, freshInfo());
     if (!this.state.hostId) this.state.hostId = client.sessionId;
   }
 
@@ -221,17 +244,21 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   private takeOver(oldId: string, client: Client) {
     const old = this.state.players.get(oldId)!;
     const player = new MatchPlayer();
-    for (const key of ["name", "color", "joinOrder", "x", "y", "living", "treasure", "supplies", "hasShelter", "treasureLocked"] as const) {
+    for (const key of ["name", "color", "joinOrder", "x", "y", "living", "treasure", "supplies", "hasShelter", "treasureLocked", "inLobby"] as const) {
       (player as any)[key] = (old as any)[key];
     }
     old.progress.forEach((v: number, k: string) => player.progress.set(k, v));
     player.connected = true;
     if (this.state.hostId === oldId) this.state.hostId = client.sessionId;
+    // Their line in the results follows them to the new connection.
+    this.state.results.forEach((r: FinalResult) => {
+      if (r.id === oldId) r.id = client.sessionId;
+    });
     const info = this.priv.get(oldId);
     this.priv.delete(oldId);
     this.state.players.delete(oldId);
     this.state.players.set(client.sessionId, player);
-    this.priv.set(client.sessionId, info ?? { open: null, pending: new Map(), seen: new Set(), lastMoveAt: Date.now() });
+    this.priv.set(client.sessionId, info ?? freshInfo());
     this.priv.get(client.sessionId)!.lastMoveAt = Date.now();
     // Give up the old held place; its onLeave finds nothing left to remove.
     const place = this.held.get(oldId);
@@ -291,8 +318,12 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   }
 
   private onStart(client: Client) {
-    if (this.state.phase !== "lobby") return;
+    // After a match the host starts the next one from the lobby, even while others still watch the results.
+    const host = this.state.players.get(client.sessionId);
+    const fromResults = this.state.phase === "ceremony" && !!host?.inLobby;
+    if (this.state.phase !== "lobby" && !fromResults) return;
     if (client.sessionId !== this.state.hostId) return client.send("denied", { message: "Only the host can start the match." });
+    if (fromResults) this.newRound();
     // Spread everyone over open ground, not on top of each other.
     const placed: { x: number; y: number }[] = [];
     this.state.players.forEach((p: MatchPlayer) => {
@@ -309,6 +340,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const now = Date.now();
     for (const info of this.priv.values()) info.lastMoveAt = now;
     this.state.phase = "playing";
+    this.state.round += 1;
     this.endsAt = now + this.settings.matchSeconds * 1000;
     this.state.remainingMs = this.settings.matchSeconds * 1000;
     // Joining after this point is limited in onJoin to players coming back to a held place.
@@ -349,6 +381,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
             usedSupply = true;
           } else {
             supplyLoss = Math.min(player.living, this.settings.supplyPenalty);
+            const st = this.priv.get(id)?.stats;
+            if (st) st.hungry += 1;
             player.living -= supplyLoss;
           }
         }
@@ -449,6 +483,10 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       r.rank = rows.findIndex((x) => x.total === row.total) + 1;
       const group = distinct.indexOf(row.total) + 1;
       r.step = group <= 3 ? group : 0;
+      const st = this.priv.get(row.id)?.stats;
+      r.correct = st?.correct ?? 0;
+      r.hardCorrect = st?.hardCorrect ?? 0;
+      r.hungry = st?.hungry ?? 0;
       this.state.results.push(r);
     });
   }
@@ -502,9 +540,10 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       p.hasShelter = false;
       p.treasureLocked = false;
       p.progress.clear();
+      p.inLobby = false;
       p.x = 0;
       p.y = 0;
-      this.priv.set(id, { open: null, pending: new Map(), seen: new Set(), lastMoveAt: Date.now() });
+      this.priv.set(id, freshInfo());
     });
     this.checkpointsDone = 0;
     this.shelterChecked = false;
@@ -618,6 +657,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     if (correct) {
       const reward = this.rewardText(location, done);
       this.award(player, location, done);
+      p.stats.correct += 1;
+      if (LEVELS[done] === "hard") p.stats.hardCorrect += 1;
       const nowDone = done + 1;
       player.progress.set(location.id, nowDone);
       p.pending.delete(location.id);

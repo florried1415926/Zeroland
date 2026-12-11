@@ -7,6 +7,7 @@ import unitCircleMap from "../../../shared/maps/unit-circle.json";
 import { SERVER_URL } from "../net";
 import { WorldScene, type OtherPlayer } from "./WorldScene";
 import QuestionModal from "./QuestionModal";
+import { cheerFor, factFor, joinNames } from "./cheer";
 import "./GameApp.css";
 
 // The worlds students can pick from. (From Milestone 10 the teacher's themes will be listed here.)
@@ -18,6 +19,8 @@ interface LobbyPlayer {
   color: number;
   joinOrder: number;
   connected: boolean;
+  /** After a match: pressed "Play again" and is waiting in the lobby */
+  inLobby: boolean;
 }
 
 // The page remembers the current match so a student who reloads or reopens the tab
@@ -78,6 +81,9 @@ interface FinalRow {
   total: number;
   rank: number;
   step: number;
+  correct: number;
+  hardCorrect: number;
+  hungry: number;
 }
 
 interface View {
@@ -96,8 +102,12 @@ interface View {
   ceremonyStage: string;
   results: FinalRow[];
   players: LobbyPlayer[];
-  me: { living: number; treasure: number; supplies: number; hasShelter: boolean; treasureLocked: boolean } | null;
+  round: number;
+  me: { living: number; treasure: number; supplies: number; hasShelter: boolean; treasureLocked: boolean; inLobby: boolean } | null;
 }
+
+/** The lobby screen shows before a match, and after one for players who pressed "Play again". */
+const showsLobby = (v: View) => v.phase === "lobby" || (v.phase === "ceremony" && !!v.me?.inLobby);
 
 /** Resolves once the server's first update, which holds this player, has arrived.
  *  On a real network it comes a moment after joining. */
@@ -126,7 +136,7 @@ function readView(room: Room): View {
   const s = room.state as any;
   const players: LobbyPlayer[] = [];
   s.players?.forEach((p: any, id: string) =>
-    players.push({ id, name: p.name, color: p.color, joinOrder: p.joinOrder, connected: p.connected !== false }),
+    players.push({ id, name: p.name, color: p.color, joinOrder: p.joinOrder, connected: p.connected !== false, inLobby: !!p.inLobby }),
   );
   players.sort((a, b) => a.joinOrder - b.joinOrder);
   const me = s.players?.get(room.sessionId);
@@ -144,11 +154,15 @@ function readView(room: Room): View {
     teleportLeftMs: s.teleportLeftMs ?? 0,
     ceremonyStage: s.ceremonyStage ?? "",
     results: s.results
-      ? [...s.results].map((r: any) => ({ id: r.id, name: r.name, color: r.color, living: r.living, treasure: r.treasure, total: r.total, rank: r.rank, step: r.step }))
+      ? [...s.results].map((r: any) => ({
+          id: r.id, name: r.name, color: r.color, living: r.living, treasure: r.treasure, total: r.total, rank: r.rank, step: r.step,
+          correct: r.correct ?? 0, hardCorrect: r.hardCorrect ?? 0, hungry: r.hungry ?? 0,
+        }))
       : [],
     players,
+    round: s.round ?? 0,
     me: me
-      ? { living: me.living, treasure: me.treasure, supplies: me.supplies, hasShelter: me.hasShelter, treasureLocked: !!me.treasureLocked }
+      ? { living: me.living, treasure: me.treasure, supplies: me.supplies, hasShelter: me.hasShelter, treasureLocked: !!me.treasureLocked, inLobby: !!me.inLobby }
       : null,
   };
 }
@@ -178,6 +192,8 @@ export default function GameApp() {
   const roomRef = useRef<Room | null>(null);
   const sceneRef = useRef<WorldScene | null>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
+  /** The match the current map belongs to */
+  const gameRoundRef = useRef(0);
   const questionOpen = useRef(false);
 
   const showToast = useCallback((msg: string) => {
@@ -248,8 +264,9 @@ export default function GameApp() {
         setQuestion(null);
         setResult(null);
       }
-      if (v.phase === "lobby" && gameRef.current) {
-        // Another round: back to the lobby; the map starts fresh when the host starts.
+      if (gameRef.current && (showsLobby(v) || v.round !== gameRoundRef.current)) {
+        // Back to the lobby, or a new match started while this player was still on the results:
+        // the map starts fresh for the new match.
         gameRef.current.destroy(true);
         gameRef.current = null;
         sceneRef.current = null;
@@ -348,7 +365,8 @@ export default function GameApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const playing = screen === "room" && !!view && view.phase !== "lobby";
+  const playing = screen === "room" && !!view && !showsLobby(view);
+  const round = view?.round ?? 0;
 
   // Start Phaser when the match starts, at the spot the server chose.
   useEffect(() => {
@@ -356,6 +374,7 @@ export default function GameApp() {
     const room = roomRef.current;
     const me = (room.state as any)?.players?.get?.(room.sessionId);
     if (!me) return;
+    gameRoundRef.current = (room.state as any).round ?? 0;
     const theme = THEMES.find((t) => t.id === (room.state as any).themeId) ?? THEMES[0];
     const scene = new WorldScene({
       map: theme.map,
@@ -374,8 +393,11 @@ export default function GameApp() {
         },
         otherPlayers: () => {
           const out: OtherPlayer[] = [];
-          (room.state as any).players.forEach((p: any, id: string) => {
-            if (id !== room.sessionId) out.push({ id, name: p.name, color: p.color, x: p.x, y: p.y, connected: p.connected !== false });
+          const st = room.state as any;
+          // At the ceremony, only the players of the match that just ended (not newcomers waiting in the lobby).
+          const inMatch = st.phase === "ceremony" ? new Set([...st.results].map((r: any) => r.id)) : null;
+          st.players.forEach((p: any, id: string) => {
+            if (id !== room.sessionId && (!inMatch || inMatch.has(id))) out.push({ id, name: p.name, color: p.color, x: p.x, y: p.y, connected: p.connected !== false });
           });
           return out;
         },
@@ -389,7 +411,7 @@ export default function GameApp() {
       scale: { mode: Phaser.Scale.RESIZE, width: "100%", height: "100%" },
       scene,
     });
-  }, [playing]);
+  }, [playing, round]);
 
   useEffect(
     () => () => {
@@ -495,9 +517,11 @@ export default function GameApp() {
   }
 
   // ---------- Lobby: code, players, host starts ----------
-  if (view.phase === "lobby") {
+  if (showsLobby(view)) {
     const isHost = view.hostId === roomRef.current?.sessionId;
     const hostName = view.players.find((p) => p.id === view.hostId)?.name ?? "the host";
+    // After a match, some players may still be looking at their results.
+    const watching = view.phase === "ceremony" ? view.players.filter((p) => !p.inLobby) : [];
     return (
       <div className="start">
         <div className="start-card lobby-card">
@@ -517,12 +541,19 @@ export default function GameApp() {
                 <span className="dot" style={{ background: hex(p.color) }} />
                 <span className="lobby-name">{p.name}</span>
                 {!p.connected && <span className="tag tag-away">Reconnecting…</span>}
+                {p.connected && watching.includes(p) && <span className="tag tag-watching">Watching results</span>}
                 {p.id === roomRef.current?.sessionId && <span className="tag">You</span>}
                 {p.id === view.hostId && <span className="tag tag-host">Host</span>}
               </li>
             ))}
           </ul>
 
+          {isHost && watching.length > 0 && (
+            <p className="lobby-watching">
+              {watching.length === 1 ? "1 player is" : `${watching.length} players are`} still looking at the results. Everyone joins the
+              match when you start, so you can wait for them.
+            </p>
+          )}
           {isHost ? (
             <button className="primary start-button" onClick={() => roomRef.current?.send("start")}>
               Start the match
@@ -550,7 +581,7 @@ export default function GameApp() {
     <div className="game">
       <div ref={hostRef} className="game-canvas" />
 
-      <div className="hud hud-top">
+      <div className="hud hud-top" hidden={view.phase === "ceremony" && view.ceremonyStage === "results"}>
         <div className="hud-title">{view.themeName}</div>
         <div className="hud-sub">
           Room {view.code} · {view.players.length} {view.players.length === 1 ? "player" : "players"}
@@ -676,12 +707,11 @@ function theme(view: View) {
 const STAGE_TITLE: Record<string, string> = { third: "Third place", second: "Second place", first: "First place" };
 const STEP_OF: Record<string, number> = { third: 3, second: 2, first: 1 };
 
-/** The winner ceremony: podium reveals, confetti, then the full leaderboard. */
+/** The winner ceremony: podium reveals, confetti, then banners for the top three and each player's own result. */
 function Ceremony(props: { view: View; myId: string; onSkip(): void; onAgain(): void; onLeave(): void }) {
   const { view, myId } = props;
   const stage = view.ceremonyStage;
   const isHost = view.hostId === myId;
-  const hostName = view.players.find((p) => p.id === view.hostId)?.name ?? "the host";
   const onStep = (n: number) => view.results.filter((r) => r.step === n);
   const winners = onStep(1);
   const mine = view.results.find((r) => r.id === myId);
@@ -709,55 +739,10 @@ function Ceremony(props: { view: View; myId: string; onSkip(): void; onAgain(): 
         </div>
       )}
 
-      {stage === "results" && (
-        <div className="results-panel">
-          <div className="results-title">
-            {winners.length > 1 ? "Winners: " : "Winner: "}
-            {winners.map((w) => w.name).join(" & ")}
-          </div>
-          {mine && (
-            <div className="results-mine">
-              You placed <strong>#{mine.rank}</strong> with {mine.total} points
-            </div>
-          )}
-          <table className="results-table">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Player</th>
-                <th>Living</th>
-                <th>Treasure</th>
-                <th>Total</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.results.map((r) => (
-                <tr key={r.id} className={r.id === myId ? "results-me" : ""}>
-                  <td>{r.rank === 1 ? "👑" : r.rank}</td>
-                  <td>
-                    <span className="dot" style={{ background: hex(r.color) }} /> {r.name}
-                    {r.id === myId && <span className="tag">You</span>}
-                  </td>
-                  <td>{r.living}</td>
-                  <td>{r.treasure}</td>
-                  <td>
-                    <strong>{r.total}</strong>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {isHost ? (
-            <button className="primary" onClick={props.onAgain}>
-              Play again with this room
-            </button>
-          ) : (
-            <p className="lobby-wait">Waiting for {hostName} to start another round…</p>
-          )}
-          <button className="secondary" onClick={props.onLeave}>
-            Leave room
-          </button>
-        </div>
+      {stage === "results" && <PodiumBanners view={view} />}
+
+      {stage === "results" && mine && (
+        <MyResult view={view} mine={mine} onAgain={props.onAgain} onLeave={props.onLeave} />
       )}
 
       {isHost && stage !== "results" && (
@@ -766,6 +751,74 @@ function Ceremony(props: { view: View; myId: string; onSkip(): void; onAgain(): 
         </button>
       )}
     </>
+  );
+}
+
+const PLACE = { 1: "1st place", 2: "2nd place", 3: "3rd place" } as Record<number, string>;
+const MEDAL = { 1: "🏆", 2: "🥈", 3: "🥉" } as Record<number, string>;
+const BANNER = { 1: "gold", 2: "silver", 3: "bronze" } as Record<number, string>;
+
+/** One banner per podium step, arranged like the podium: 2nd, 1st, 3rd. Tied players share a banner. */
+function PodiumBanners({ view }: { view: View }) {
+  const steps = [2, 1, 3].filter((n) => view.results.some((r) => r.step === n));
+  return (
+    <div className="banners">
+      {steps.map((n) => {
+        const rows = view.results.filter((r) => r.step === n);
+        const tie = rows.length > 1;
+        return (
+          <div key={n} className={`banner banner-${BANNER[n]}`}>
+            {n === 1 && <div className="banner-ribbon">{tie ? "WINNERS" : "WINNER"}</div>}
+            <div className="banner-medal">{MEDAL[n]}</div>
+            <div className="banner-place">
+              {PLACE[n]}
+              {tie ? " · tie" : ""}
+            </div>
+            <div className={`banner-names ${rows.length > 2 ? "banner-names-many" : ""}`}>{joinNames(rows.map((r) => r.name))}</div>
+            <div className="banner-points">
+              {rows[0].total} points{tie ? " each" : ""}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The player's own place at the bottom, with an encouraging sentence and a fact about their game. */
+function MyResult(props: { view: View; mine: FinalRow; onAgain(): void; onLeave(): void }) {
+  const { view, mine } = props;
+  const style = BANNER[mine.step] ?? "other";
+  return (
+    <div className={`my-result my-result-${style}`} role="status">
+      <div className="my-rank">
+        <b>#{mine.rank}</b>
+        <small>of {view.results.length}</small>
+      </div>
+      <div className="my-text">
+        <div className="my-who">
+          Your result · {mine.name}
+          {mine.step ? ` · ${PLACE[mine.step]}` : ""}
+        </div>
+        <div className="my-points">
+          {mine.step ? `${MEDAL[mine.step]} ` : ""}
+          {mine.total} points{" "}
+          <span>
+            ({mine.living} living + {mine.treasure} treasure)
+          </span>
+        </div>
+        <div className="my-cheer">{cheerFor(mine, view.results, view.themeName)}</div>
+        <div className="my-fact">{factFor(mine)}</div>
+      </div>
+      <div className="my-buttons">
+        <button className="my-again" onClick={props.onAgain}>
+          Play again with this room
+        </button>
+        <button className="my-leave" onClick={props.onLeave}>
+          Leave room
+        </button>
+      </div>
+    </div>
   );
 }
 

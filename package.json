@@ -14,7 +14,7 @@
     "dev:server": "npm run dev --prefix server",
     "dev:client": "npm run dev --prefix client",
     "loadtest": "node scripts/loadtest.mjs",
-    "test": "cd server && npx tsx ../shared/movement.test.ts && npx tsx src/answers.test.ts && npx tsx src/match.test.ts && npx tsx src/rooms.test.ts && npx tsx src/reconnect.test.ts && npx tsx src/survival.test.ts && npx tsx src/ending.test.ts",
+    "test": "cd server && npx tsx ../shared/movement.test.ts && npx tsx src/answers.test.ts && npx tsx src/match.test.ts && npx tsx src/rooms.test.ts && npx tsx src/reconnect.test.ts && npx tsx src/survival.test.ts && npx tsx src/ending.test.ts && npx tsx src/cheer.test.ts",
     "map": "python3 tools/make_unit_circle_map.py"
   }
 }
