@@ -21,6 +21,13 @@ export interface GameSettings {
   /** Seconds played at which a player who never found shelter loses `shelterPenalty` living points. */
   shelterCheckSeconds: number;
   shelterPenalty: number;
+  /** Seconds played when everyone is told to return to the gathering area; no new questions after this. */
+  warningSeconds: number;
+  /** Seconds played when everyone is teleported to the gathering area and scores are locked. */
+  teleportSeconds: number;
+  /** Ceremony: seconds of "counting scores", then seconds for each podium reveal (third, second, first). */
+  ceremonyGatherSeconds: number;
+  ceremonyRevealSeconds: number;
 }
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -36,4 +43,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   supplyPenalty: 3,
   shelterCheckSeconds: 6 * 60, // clock shows 1:00
   shelterPenalty: 3,
+  warningSeconds: 6 * 60, // clock shows 1:00
+  teleportSeconds: 6 * 60 + 45, // clock shows 0:15
+  ceremonyGatherSeconds: 5,
+  ceremonyRevealSeconds: 10,
 };

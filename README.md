@@ -14,6 +14,15 @@ A browser-based multiplayer math and computer science game for one high school c
 
 In production the server also serves the built web page, so everything runs as one Render web service at one address.
 
+## Milestone 8: ending and ceremony
+
+| Time played | Clock shows | What happens |
+| --- | --- | --- |
+| 6:00 | 1:00 | Warning: head back to the gathering area (a pulsing banner with the teleport countdown, and an arrow beside each player pointing there). No new questions; questions already open can still be answered. |
+| 6:45 | 0:15 | Everyone is teleported around the gathering area; unfinished questions are cancelled; scores are locked. |
+
+The ceremony then runs on the server's clock: "counting the scores" (5 s), then third, second and first place are revealed one at a time (10 s each) as those players walk up to their podium step, with confetti for the winner, then the full leaderboard with each player's own row highlighted. Ranking is by living + treasure; tied players share a rank (1, 1, 3) and a podium step. The host can skip to the results, and **Play again with this room** takes everyone back to the lobby with scores reset.
+
 ## Milestone 6: survival rules
 
 Times in the rules are time played; the on-screen clock counts down from 7:00.

@@ -14,6 +14,8 @@ export interface QuestionModalProps {
   onText(text: string): void;
   onNext(): void; // open the next question at this location
   onClose(): void;
+  /** False during the return period: no new questions. */
+  allowNext?: boolean;
 }
 
 export default function QuestionModal(props: QuestionModalProps) {
@@ -39,7 +41,7 @@ export default function QuestionModal(props: QuestionModalProps) {
         }
       }
       if (result && e.key === "Enter") {
-        if (result.nextLevel) props.onNext();
+        if (result.nextLevel && props.allowNext !== false) props.onNext();
         else props.onClose();
       }
     }
@@ -120,12 +122,12 @@ export default function QuestionModal(props: QuestionModalProps) {
         )}
         {result && (
           <div className="modal-actions">
-            {result.nextLevel && (
+            {result.nextLevel && props.allowNext !== false && (
               <button className="primary" onClick={props.onNext} autoFocus>
                 {result.correct ? `Next question (${LEVEL_NAMES[result.nextLevel]})` : "Try another question"}
               </button>
             )}
-            <button className="secondary" onClick={props.onClose} autoFocus={!result.nextLevel}>
+            <button className="secondary" onClick={props.onClose} autoFocus={!result.nextLevel || props.allowNext === false}>
               Back to the map
             </button>
           </div>

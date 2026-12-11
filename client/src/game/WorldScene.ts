@@ -31,6 +31,10 @@ export interface SceneController {
   progressAt(locationId: string): number;
   /** Living points reached 0: treasure can't be opened until a living resource is collected. */
   treasureLocked(): boolean;
+  /** "playing" | "return" (head back to the gathering area) | "ceremony" */
+  phase(): string;
+  /** Where the server has this player (used in the ceremony, when the server moves everyone). */
+  myServerPos(): { x: number; y: number } | null;
 }
 
 export interface WorldSceneOptions {
@@ -57,6 +61,8 @@ export class WorldScene extends Phaser.Scene {
   private moved = false;
   private debugTarget: { x: number; y: number } | null = null;
   private others = new Map<string, Phaser.GameObjects.Container>();
+  private inCeremony = false;
+  private returnArrow!: Phaser.GameObjects.Graphics;
 
   constructor(opts: WorldSceneOptions) {
     super("world");
@@ -75,6 +81,18 @@ export class WorldScene extends Phaser.Scene {
 
     for (const loc of map.locations) this.drawLocation(loc);
     this.makeNearBanner();
+
+    this.returnArrow = this.add.graphics().setDepth(12).setVisible(false);
+    this.returnArrow.fillStyle(0xd4a017, 1);
+    this.returnArrow.lineStyle(4, 0xffffff, 1);
+    this.returnArrow.beginPath();
+    this.returnArrow.moveTo(22, 0);
+    this.returnArrow.lineTo(-12, -16);
+    this.returnArrow.lineTo(-4, 0);
+    this.returnArrow.lineTo(-12, 16);
+    this.returnArrow.closePath();
+    this.returnArrow.fillPath();
+    this.returnArrow.strokePath();
 
     this.pos = { ...this.opts.start };
     this.player = this.makePlayer(this.opts.playerName, this.opts.playerColor).setDepth(10);
@@ -118,6 +136,12 @@ export class WorldScene extends Phaser.Scene {
   };
 
   update(time: number, deltaMs: number) {
+    const phase = this.opts.controller.phase();
+    if (phase === "ceremony") {
+      this.ceremonyUpdate(deltaMs);
+      return;
+    }
+    this.updateReturnArrow(phase);
     if (this.inputOn) {
       const k = this.keys;
       const dir = {
@@ -151,8 +175,56 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** During the return period: an arrow beside the player pointing to the gathering area. */
+  private updateReturnArrow(phase: string) {
+    const { playground } = this.opts.map;
+    const dx = playground.x - this.pos.x;
+    const dy = playground.y - this.pos.y;
+    const far = Math.hypot(dx, dy) > playground.r;
+    if (phase !== "return" || !far) {
+      this.returnArrow.setVisible(false);
+      return;
+    }
+    const a = Math.atan2(dy, dx);
+    const pulse = 66 + Math.sin(this.time.now / 150) * 6;
+    this.returnArrow.setPosition(this.pos.x + Math.cos(a) * pulse, this.pos.y + Math.sin(a) * pulse).setRotation(a).setVisible(true);
+  }
+
+  /** The ceremony: the camera holds on the gathering area and everyone walks where the server puts them. */
+  private ceremonyUpdate(deltaMs: number) {
+    const { playground } = this.opts.map;
+    if (!this.inCeremony) {
+      this.inCeremony = true;
+      this.setInputEnabled(false);
+      this.returnArrow.setVisible(false);
+      this.nearBanner.setVisible(false);
+      this.nearLoc = null;
+      const cam = this.cameras.main;
+      cam.stopFollow();
+      cam.centerOn(playground.x, playground.y - 20);
+      const { width, height } = this.scale.gameSize;
+      cam.setZoom(Math.min(width / 760, height / 640));
+      // The teleport: everyone appears around the gathering area at once.
+      const mine = this.opts.controller.myServerPos();
+      if (mine) this.setPlayerPosition(mine.x, mine.y);
+      this.syncOthers(0, true);
+    }
+    const step = (140 * deltaMs) / 1000; // walking pace for the podium walk-ups
+    const mine = this.opts.controller.myServerPos();
+    if (mine) {
+      const dx = mine.x - this.pos.x;
+      const dy = mine.y - this.pos.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.5) {
+        const k = Math.min(1, step / d);
+        this.setPlayerPosition(this.pos.x + dx * k, this.pos.y + dy * k);
+      }
+    }
+    this.syncOthers(deltaMs, false, step);
+  }
+
   /** Draws everyone else, gliding each one toward the position the server last sent. */
-  private syncOthers(deltaMs: number) {
+  private syncOthers(deltaMs: number, snap = false, walkStep = 0) {
     const seen = new Set<string>();
     const blend = 1 - Math.exp(-deltaMs / 80);
     for (const o of this.opts.controller.otherPlayers()) {
@@ -165,7 +237,9 @@ export class WorldScene extends Phaser.Scene {
       sprite.setAlpha(o.connected ? 1 : 0.35); // faded while their connection is down
       const dx = o.x - sprite.x;
       const dy = o.y - sprite.y;
-      if (Math.hypot(dx, dy) > 300) sprite.setPosition(o.x, o.y); // too far to glide: jump
+      const d = Math.hypot(dx, dy);
+      if (snap || (!walkStep && d > 300)) sprite.setPosition(o.x, o.y); // teleport, or too far to glide: jump
+      else if (walkStep) sprite.setPosition(sprite.x + dx * Math.min(1, walkStep / Math.max(d, 0.001)), sprite.y + dy * Math.min(1, walkStep / Math.max(d, 0.001)));
       else sprite.setPosition(sprite.x + dx * blend, sprite.y + dy * blend);
     }
     for (const [id, sprite] of this.others) {
@@ -198,7 +272,8 @@ export class WorldScene extends Phaser.Scene {
 
   private fitZoom() {
     const { width, height } = this.scale.gameSize;
-    this.cameras.main.setZoom(Math.min(width / VIEW_W, height / VIEW_H));
+    if (this.inCeremony) this.cameras.main.setZoom(Math.min(width / 760, height / 640));
+    else this.cameras.main.setZoom(Math.min(width / VIEW_W, height / VIEW_H));
   }
 
   private drawLocation(loc: MapLocation) {

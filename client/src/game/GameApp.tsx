@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Phaser from "phaser";
 import { Client, type Room } from "@colyseus/sdk";
 import type { MapData } from "../../../shared/mapTypes";
-import type { CheckpointMsg, DeniedMsg, InvalidMsg, PositionMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol";
+import type { CancelledMsg, CheckpointMsg, DeniedMsg, InvalidMsg, PositionMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol";
 import unitCircleMap from "../../../shared/maps/unit-circle.json";
 import { SERVER_URL } from "../net";
 import { WorldScene, type OtherPlayer } from "./WorldScene";
@@ -69,6 +69,17 @@ function savedSession(): Saved | null {
   return null;
 }
 
+interface FinalRow {
+  id: string;
+  name: string;
+  color: number;
+  living: number;
+  treasure: number;
+  total: number;
+  rank: number;
+  step: number;
+}
+
 interface View {
   code: string;
   themeId: string;
@@ -81,6 +92,9 @@ interface View {
   shelterCheckLeftMs: number;
   supplyPenalty: number;
   shelterPenalty: number;
+  teleportLeftMs: number;
+  ceremonyStage: string;
+  results: FinalRow[];
   players: LobbyPlayer[];
   me: { living: number; treasure: number; supplies: number; hasShelter: boolean; treasureLocked: boolean } | null;
 }
@@ -127,6 +141,11 @@ function readView(room: Room): View {
     shelterCheckLeftMs: s.shelterCheckLeftMs ?? -1,
     supplyPenalty: s.supplyPenalty ?? 0,
     shelterPenalty: s.shelterPenalty ?? 0,
+    teleportLeftMs: s.teleportLeftMs ?? 0,
+    ceremonyStage: s.ceremonyStage ?? "",
+    results: s.results
+      ? [...s.results].map((r: any) => ({ id: r.id, name: r.name, color: r.color, living: r.living, treasure: r.treasure, total: r.total, rank: r.rank, step: r.step }))
+      : [],
     players,
     me: me
       ? { living: me.living, treasure: me.treasure, supplies: me.supplies, hasShelter: me.hasShelter, treasureLocked: !!me.treasureLocked }
@@ -187,7 +206,12 @@ export default function GameApp() {
       const client = new Client(SERVER_URL);
       // ?fast (for automated tests) asks for a short match; the server ignores it outside test mode.
       const fast = new URLSearchParams(window.location.search).has("fast")
-        ? { testSettings: { matchSeconds: 40, checkpointSeconds: [8, 16, 24], shelterCheckSeconds: 24 } }
+        ? {
+            testSettings: {
+              matchSeconds: 40, checkpointSeconds: [8, 16, 24], shelterCheckSeconds: 24,
+              warningSeconds: 24, teleportSeconds: 34, ceremonyGatherSeconds: 3, ceremonyRevealSeconds: 4,
+            },
+          }
         : {};
       room =
         how === "create"
@@ -219,10 +243,20 @@ export default function GameApp() {
       const v = readView(room);
       setView(v);
       sceneRef.current?.refreshBanner();
-      if (v.phase === "ended") {
+      if (v.phase === "ceremony") {
+        questionOpen.current = false;
         setQuestion(null);
         setResult(null);
-        sceneRef.current?.setInputEnabled(false);
+      }
+      if (v.phase === "lobby" && gameRef.current) {
+        // Another round: back to the lobby; the map starts fresh when the host starts.
+        gameRef.current.destroy(true);
+        gameRef.current = null;
+        sceneRef.current = null;
+        questionOpen.current = false;
+        setQuestion(null);
+        setResult(null);
+        setCheckpoint(null);
       }
     });
     room.onMessage("question", (q: QuestionMsg) => {
@@ -246,6 +280,12 @@ export default function GameApp() {
       showToast(m.message);
     });
     room.onMessage("position", (p: PositionMsg) => sceneRef.current?.setPlayerPosition(p.x, p.y));
+    room.onMessage("cancelled", (m: CancelledMsg) => {
+      questionOpen.current = false;
+      setQuestion(null);
+      setResult(null);
+      showToast(m.message);
+    });
     room.onMessage("checkpoint", (c: CheckpointMsg) => {
       setCheckpoint(c);
       sceneRef.current?.refreshBanner();
@@ -308,7 +348,7 @@ export default function GameApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const playing = screen === "room" && (view?.phase === "playing" || view?.phase === "ended");
+  const playing = screen === "room" && !!view && view.phase !== "lobby";
 
   // Start Phaser when the match starts, at the spot the server chose.
   useEffect(() => {
@@ -327,6 +367,11 @@ export default function GameApp() {
         requestOpen: (locationId) => room.send("open", { locationId }),
         progressAt: (locationId) => (room.state as any).players.get(room.sessionId)?.progress?.get(locationId) ?? 0,
         treasureLocked: () => !!(room.state as any).players.get(room.sessionId)?.treasureLocked,
+        phase: () => (room.state as any).phase,
+        myServerPos: () => {
+          const p = (room.state as any).players.get(room.sessionId);
+          return p ? { x: p.x, y: p.y } : null;
+        },
         otherPlayers: () => {
           const out: OtherPlayer[] = [];
           (room.state as any).players.forEach((p: any, id: string) => {
@@ -512,11 +557,22 @@ export default function GameApp() {
         </div>
       </div>
 
-      <div className={`hud hud-timer ${low ? "hud-timer-low" : ""}`} aria-label="Time left">
-        {clock(view.remainingMs)}
-      </div>
+      {view.phase !== "ceremony" && (
+        <div className={`hud hud-timer ${low ? "hud-timer-low" : ""}`} aria-label="Time left">
+          {clock(view.remainingMs)}
+        </div>
+      )}
 
-      {me && (
+      {view.phase === "return" && (
+        <div className="return-banner" role="alert">
+          <div className="return-title">Head back to the {theme(view).map.playground.name}!</div>
+          <div>
+            Everyone is teleported there in <strong>{clock(Math.max(0, view.remainingMs - view.teleportLeftMs))}</strong> · No new questions
+          </div>
+        </div>
+      )}
+
+      {me && view.phase !== "ceremony" && (
         <div className="hud hud-score">
           <div className="score-row">
             <span className="score-label">Living</span>
@@ -543,7 +599,7 @@ export default function GameApp() {
         </div>
       )}
 
-      <div className="hud hud-bottom">
+      <div className="hud hud-bottom" hidden={view.phase === "ceremony"}>
         Move with <kbd>↑</kbd>
         <kbd>↓</kbd>
         <kbd>←</kbd>
@@ -576,39 +632,18 @@ export default function GameApp() {
           }}
           onNext={nextQuestion}
           onClose={closeQuestion}
+          allowNext={view.phase === "playing"}
         />
       )}
 
-      {view.phase === "ended" && me && (
-        <div className="modal-backdrop">
-          <div className="modal end-card">
-            <div className="end-title">Time's up!</div>
-            <div className="end-scores">
-              <div>
-                <span>Living</span>
-                <strong>{me.living}</strong>
-              </div>
-              <div>
-                <span>Treasure</span>
-                <strong>{me.treasure}</strong>
-              </div>
-              <div className="end-total">
-                <span>Total</span>
-                <strong>{total}</strong>
-              </div>
-            </div>
-            <p className="start-note">The leaderboard and winner ceremony come in a later version.</p>
-            <button
-              className="primary"
-              onClick={() => {
-                forgetSession();
-                window.location.reload();
-              }}
-            >
-              Back to the start
-            </button>
-          </div>
-        </div>
+      {view.phase === "ceremony" && (
+        <Ceremony
+          view={view}
+          myId={roomRef.current?.sessionId ?? ""}
+          onSkip={() => roomRef.current?.send("skip")}
+          onAgain={() => roomRef.current?.send("again")}
+          onLeave={leaveRoom}
+        />
       )}
     </div>
   );
@@ -634,6 +669,136 @@ function ConnectionNotice({ state }: { state: "reconnecting" | "lost" }) {
 }
 
 /** "Next checkpoint at 5:00": what it will do to this player if nothing changes. */
+function theme(view: View) {
+  return THEMES.find((t) => t.id === view.themeId) ?? THEMES[0];
+}
+
+const STAGE_TITLE: Record<string, string> = { third: "Third place", second: "Second place", first: "First place" };
+const STEP_OF: Record<string, number> = { third: 3, second: 2, first: 1 };
+
+/** The winner ceremony: podium reveals, confetti, then the full leaderboard. */
+function Ceremony(props: { view: View; myId: string; onSkip(): void; onAgain(): void; onLeave(): void }) {
+  const { view, myId } = props;
+  const stage = view.ceremonyStage;
+  const isHost = view.hostId === myId;
+  const hostName = view.players.find((p) => p.id === view.hostId)?.name ?? "the host";
+  const onStep = (n: number) => view.results.filter((r) => r.step === n);
+  const winners = onStep(1);
+  const mine = view.results.find((r) => r.id === myId);
+  const reveal = STEP_OF[stage];
+
+  return (
+    <>
+      {(stage === "first" || stage === "results") && winners.length > 0 && <Confetti key={stage === "first" ? "c1" : "c2"} />}
+
+      {stage === "gather" && (
+        <div className="stage-card">
+          <div className="stage-title">Time's up!</div>
+          <div>Everyone is at the {theme(view).map.playground.name}. Counting the scores…</div>
+        </div>
+      )}
+
+      {reveal && (
+        <div className={`stage-card ${reveal === 1 ? "stage-first" : ""}`}>
+          <div className="stage-kicker">{reveal === 1 ? (onStep(1).length > 1 ? "Winners!" : "Winner!") : STAGE_TITLE[stage]}</div>
+          {onStep(reveal).map((r) => (
+            <div key={r.id} className="stage-name">
+              <span className="dot" style={{ background: hex(r.color) }} /> {r.name} <span className="stage-score">{r.total} points</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {stage === "results" && (
+        <div className="results-panel">
+          <div className="results-title">
+            {winners.length > 1 ? "Winners: " : "Winner: "}
+            {winners.map((w) => w.name).join(" & ")}
+          </div>
+          {mine && (
+            <div className="results-mine">
+              You placed <strong>#{mine.rank}</strong> with {mine.total} points
+            </div>
+          )}
+          <table className="results-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Player</th>
+                <th>Living</th>
+                <th>Treasure</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {view.results.map((r) => (
+                <tr key={r.id} className={r.id === myId ? "results-me" : ""}>
+                  <td>{r.rank === 1 ? "👑" : r.rank}</td>
+                  <td>
+                    <span className="dot" style={{ background: hex(r.color) }} /> {r.name}
+                    {r.id === myId && <span className="tag">You</span>}
+                  </td>
+                  <td>{r.living}</td>
+                  <td>{r.treasure}</td>
+                  <td>
+                    <strong>{r.total}</strong>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {isHost ? (
+            <button className="primary" onClick={props.onAgain}>
+              Play again with this room
+            </button>
+          ) : (
+            <p className="lobby-wait">Waiting for {hostName} to start another round…</p>
+          )}
+          <button className="secondary" onClick={props.onLeave}>
+            Leave room
+          </button>
+        </div>
+      )}
+
+      {isHost && stage !== "results" && (
+        <button className="secondary skip-button" onClick={props.onSkip}>
+          Skip to results
+        </button>
+      )}
+    </>
+  );
+}
+
+const CONFETTI_COLORS = ["#f2c94c", "#e2463b", "#2f8fe0", "#2e9e5b", "#9b4dca", "#f29b1d"];
+
+function Confetti() {
+  const [pieces] = useState(() =>
+    Array.from({ length: 90 }, (_, i) => ({
+      left: Math.random() * 100,
+      delay: Math.random() * 1.2,
+      duration: 2.4 + Math.random() * 1.6,
+      color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+      rotate: Math.random() * 360,
+    })),
+  );
+  return (
+    <div className="confetti" aria-hidden="true">
+      {pieces.map((p, i) => (
+        <span
+          key={i}
+          style={{
+            left: `${p.left}%`,
+            background: p.color,
+            animationDelay: `${p.delay}s`,
+            animationDuration: `${p.duration}s`,
+            transform: `rotate(${p.rotate}deg)`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 function NextCheckpoint({ view }: { view: View }) {
   const me = view.me;
   if (!me || view.phase !== "playing") return null;

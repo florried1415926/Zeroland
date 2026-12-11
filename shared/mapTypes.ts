@@ -24,6 +24,8 @@ export interface MapData {
   height: number;
   background: string;
   playground: { x: number; y: number; r: number; name: string };
+  /** Where a character stands on each podium step during the ceremony. */
+  podium: { first: { x: number; y: number }; second: { x: number; y: number }; third: { x: number; y: number } };
   spawn: { margin: number };
   locations: MapLocation[];
   obstacles: Obstacle[];

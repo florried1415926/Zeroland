@@ -2,7 +2,7 @@ import { Room, matchMaker, type Client, type Deferred } from "colyseus";
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import type { MapLocation } from "../../../shared/mapTypes.js";
 import { INTERACT_RADIUS, PLAYER_SPEED, randomSpawn, resolveCollisions } from "../../../shared/movement.js";
-import type { AnswerMsg, CheckpointMsg, MoveMsg, OpenMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol.js";
+import type { AnswerMsg, CancelledMsg, CheckpointMsg, MoveMsg, OpenMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol.js";
 import { checkMathAnswer } from "../answers.js";
 import { LEVELS, loadTheme, type Question, type Theme } from "../content.js";
 import { DEFAULT_SETTINGS, type GameSettings } from "../settings.js";
@@ -30,11 +30,26 @@ export const MatchPlayer = schema({
 }, "MatchPlayer");
 export type MatchPlayer = SchemaType<typeof MatchPlayer>;
 
+/** One line of the final leaderboard. */
+export const FinalResult = schema({
+  id: t.string(),
+  name: t.string(),
+  color: t.number(),
+  living: t.number(),
+  treasure: t.number(),
+  total: t.number(),
+  /** 1 = first; tied players share a rank and the next rank is skipped (1, 1, 3) */
+  rank: t.number(),
+  /** Podium step 1, 2 or 3 for the top three different totals (ties share a step); 0 = not on the podium */
+  step: t.number(),
+}, "FinalResult");
+export type FinalResult = SchemaType<typeof FinalResult>;
+
 export const MatchState = schema({
   code: t.string(),
   themeId: t.string(),
   themeName: t.string(),
-  phase: t.string(), // "lobby" | "playing" | "ended"
+  phase: t.string(), // "lobby" | "playing" | "return" (after the warning) | "ceremony"
   hostId: t.string(),
   remainingMs: t.number(),
   /** Checkpoints still to come, as the countdown clock will show them (ms left) */
@@ -44,6 +59,11 @@ export const MatchState = schema({
   /** Living points lost without a supply at a checkpoint, and without shelter at the shelter check */
   supplyPenalty: t.number(),
   shelterPenalty: t.number(),
+  /** When everyone is teleported, as ms left on the clock (the return period runs from the warning until then) */
+  teleportLeftMs: t.number(),
+  /** Ceremony: "gather" | "third" | "second" | "first" | "results" */
+  ceremonyStage: t.string(),
+  results: t.array(FinalResult),
   players: t.map(MatchPlayer),
 }, "MatchState");
 export type MatchState = SchemaType<typeof MatchState>;
@@ -90,6 +110,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   private held = new Map<string, Deferred<Client>>();
   private checkpointsDone = 0;
   private shelterChecked = false;
+  private stageQueue: string[] = [];
+  private stageEndsAt = 0;
 
   async onCreate(options: { themeId?: string; testMatchSeconds?: number; testSettings?: Partial<GameSettings> }) {
     this.theme = loadTheme(options?.themeId ?? "unit-circle");
@@ -107,6 +129,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.state.remainingMs = this.settings.matchSeconds * 1000;
     this.state.supplyPenalty = this.settings.supplyPenalty;
     this.state.shelterPenalty = this.settings.shelterPenalty;
+    this.state.teleportLeftMs = (this.settings.matchSeconds - this.settings.teleportSeconds) * 1000;
+    this.state.ceremonyStage = "";
     this.resetCheckpointClock();
 
     this.clock.setInterval(() => this.tick(), 250);
@@ -117,6 +141,13 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.onMessage("answer", (client, msg: AnswerMsg) => this.onAnswer(client, msg));
     // Sent by the page after it reconnects: resend what it needs to carry on.
     this.onMessage("resume", (client) => this.onResume(client));
+    // Host only: jump straight to the leaderboard, or take everyone back to the lobby for another round.
+    this.onMessage("skip", (client) => {
+      if (client.sessionId === this.state.hostId && this.state.phase === "ceremony") this.showStage("results");
+    });
+    this.onMessage("again", (client) => {
+      if (client.sessionId === this.state.hostId && this.state.phase === "ceremony") this.newRound();
+    });
     this.onMessage("close", (client) => {
       const p = this.priv.get(client.sessionId);
       if (p) p.open = null;
@@ -220,7 +251,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const p = this.priv.get(client.sessionId);
     if (!player || !p) return;
     if (this.state.phase !== "lobby") client.send("position", { x: player.x, y: player.y });
-    if (p.open && this.state.phase === "playing") client.send("question", p.open.msg);
+    if (p.open && this.inPlay()) client.send("question", p.open.msg);
   }
 
   /** The player left for good: chose to leave, or didn't come back in time. */
@@ -343,21 +374,151 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     }
   }
 
+  /** Playing, including the return period after the warning. */
+  private inPlay() {
+    return this.state.phase === "playing" || this.state.phase === "return";
+  }
+
   private tick() {
-    if (this.state.phase !== "playing") return;
+    if (this.state.phase === "ceremony") return this.ceremonyTick();
+    if (!this.inPlay()) return;
     const left = Math.max(0, this.endsAt - Date.now());
     this.state.remainingMs = left;
-    this.runCheckpoints(this.settings.matchSeconds * 1000 - left);
-    if (left === 0) {
-      this.state.phase = "ended";
-      for (const p of this.priv.values()) p.open = null; // unfinished questions don't count
+    const played = this.settings.matchSeconds * 1000 - left;
+    this.runCheckpoints(played);
+    // The warning: head back to the gathering area; no new questions from now on.
+    if (this.state.phase === "playing" && played >= this.settings.warningSeconds * 1000) this.state.phase = "return";
+    if (played >= this.settings.teleportSeconds * 1000 || left === 0) this.finishMatch();
+  }
+
+  /** Teleport everyone to the gathering area, cancel unfinished questions, lock scores and start the ceremony. */
+  private finishMatch() {
+    for (const [id, p] of this.priv) {
+      if (p.open) {
+        p.open = null;
+        const msg: CancelledMsg = { message: "Time's up! That question was cancelled." };
+        this.clients.getById(id)?.send("cancelled", msg);
+      }
     }
+    this.placeAroundGatheringArea();
+    this.rankPlayers();
+    this.state.phase = "ceremony";
+    const steps = new Set(this.state.results.map((r: FinalResult) => r.step));
+    this.stageQueue = [
+      ...(steps.has(3) ? ["third"] : []),
+      ...(steps.has(2) ? ["second"] : []),
+      ...(steps.has(1) ? ["first"] : []),
+      "results",
+    ];
+    this.state.ceremonyStage = "gather";
+    this.stageEndsAt = Date.now() + this.settings.ceremonyGatherSeconds * 1000;
+  }
+
+  /** Two rings around the gathering area, in joining order. */
+  private placeAroundGatheringArea() {
+    const { x: cx, y: cy, r } = this.theme.map.playground;
+    const players = [...this.state.players.values()].sort((a: MatchPlayer, b: MatchPlayer) => a.joinOrder - b.joinOrder) as MatchPlayer[];
+    const inner = players.slice(0, 16);
+    const outer = players.slice(16);
+    const ring = (list: MatchPlayer[], radius: number, turn: number) =>
+      list.forEach((p, i) => {
+        const a = turn + (i / list.length) * Math.PI * 2;
+        const pos = resolveCollisions({ x: cx + Math.cos(a) * radius, y: cy + Math.sin(a) * radius }, this.theme.map);
+        p.x = pos.x;
+        p.y = pos.y;
+      });
+    ring(inner, r + 35, -Math.PI / 2);
+    ring(outer, r + 95, -Math.PI / 2 + Math.PI / Math.max(1, outer.length));
+  }
+
+  /** Final ranking by living + treasure. Ties share a rank (1, 1, 3) and a podium step. */
+  private rankPlayers() {
+    const rows: { id: string; p: MatchPlayer; total: number }[] = [];
+    this.state.players.forEach((p: MatchPlayer, id: string) => rows.push({ id, p, total: p.living + p.treasure }));
+    rows.sort((a, b) => b.total - a.total || a.p.joinOrder - b.p.joinOrder);
+    const distinct = [...new Set(rows.map((r) => r.total))];
+    this.state.results.clear();
+    rows.forEach((row) => {
+      const r = new FinalResult();
+      r.id = row.id;
+      r.name = row.p.name;
+      r.color = row.p.color;
+      r.living = row.p.living;
+      r.treasure = row.p.treasure;
+      r.total = row.total;
+      r.rank = rows.findIndex((x) => x.total === row.total) + 1;
+      const group = distinct.indexOf(row.total) + 1;
+      r.step = group <= 3 ? group : 0;
+      this.state.results.push(r);
+    });
+  }
+
+  private ceremonyTick() {
+    if (this.state.ceremonyStage === "results" || Date.now() < this.stageEndsAt) return;
+    const next = this.stageQueue.shift() ?? "results";
+    this.showStage(next);
+  }
+
+  /** Moves to a ceremony stage; the players on that podium step walk up to it. */
+  private showStage(stage: string) {
+    if (stage === "results") {
+      // Skipping ahead: everyone still waiting for their podium step goes there now.
+      for (const s of ["third", "second", "first"]) this.walkToPodium(s);
+      this.stageQueue = [];
+    } else {
+      this.walkToPodium(stage);
+    }
+    this.state.ceremonyStage = stage;
+    this.stageEndsAt = Date.now() + this.settings.ceremonyRevealSeconds * 1000;
+  }
+
+  private walkToPodium(stage: string) {
+    const step = stage === "first" ? 1 : stage === "second" ? 2 : stage === "third" ? 3 : 0;
+    if (!step) return;
+    const spot = this.theme.map.podium[stage as "first" | "second" | "third"];
+    const onStep = this.state.results.filter((r: FinalResult) => r.step === step);
+    onStep.forEach((r: FinalResult, i: number) => {
+      const p = this.state.players.get(r.id);
+      if (!p) return;
+      // Tied players stand side by side, every other one a little in front, so names don't overlap.
+      p.x = spot.x + (i - (onStep.length - 1) / 2) * 62;
+      p.y = spot.y + (i % 2) * 26;
+    });
+  }
+
+  /** Back to the lobby with the same players, for another match. */
+  private newRound() {
+    // Players who are still away don't carry over.
+    for (const [id, place] of [...this.held]) {
+      this.held.delete(id);
+      this.state.players.delete(id);
+      this.priv.delete(id);
+      place.reject();
+    }
+    this.state.players.forEach((p: MatchPlayer, id: string) => {
+      p.living = this.settings.startingLiving;
+      p.treasure = 0;
+      p.supplies = 0;
+      p.hasShelter = false;
+      p.treasureLocked = false;
+      p.progress.clear();
+      p.x = 0;
+      p.y = 0;
+      this.priv.set(id, { open: null, pending: new Map(), seen: new Set(), lastMoveAt: Date.now() });
+    });
+    this.checkpointsDone = 0;
+    this.shelterChecked = false;
+    this.resetCheckpointClock();
+    this.state.results.clear();
+    this.state.ceremonyStage = "";
+    this.state.remainingMs = this.settings.matchSeconds * 1000;
+    this.state.phase = "lobby";
   }
 
   private onMove(client: Client, msg: MoveMsg) {
     const player = this.state.players.get(client.sessionId);
     const p = this.priv.get(client.sessionId);
-    if (!player || !p || this.state.phase !== "playing" || p.open) return;
+    if (!player || !p || !this.inPlay() || p.open) return;
     if (!Number.isFinite(msg?.x) || !Number.isFinite(msg?.y)) return;
     const now = Date.now();
     const dt = Math.min(0.25, (now - p.lastMoveAt) / 1000); // a pause doesn't bank extra distance
@@ -385,6 +546,9 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const p = this.priv.get(client.sessionId);
     if (!player || !p) return;
     if (this.state.phase === "lobby") return client.send("denied", { message: "The match hasn't started yet." });
+    if (this.state.phase === "return") {
+      return client.send("denied", { message: `No new questions now: head back to the ${this.theme.map.playground.name}!` });
+    }
     if (this.state.phase !== "playing") return client.send("denied", { message: "The match is over." });
     const location = this.theme.map.locations.find((l) => l.id === msg?.locationId);
     if (!location) return;
@@ -431,7 +595,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const player = this.state.players.get(client.sessionId);
     const p = this.priv.get(client.sessionId);
     if (!player || !p || !p.open) return;
-    if (this.state.phase !== "playing") {
+    // A question opened before the warning can still be answered until the teleport.
+    if (!this.inPlay()) {
       p.open = null;
       return;
     }

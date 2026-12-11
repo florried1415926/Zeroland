@@ -10,6 +10,20 @@
     "r": 180,
     "name": "Radian Rotunda"
   },
+  "podium": {
+    "first": {
+      "x": 1200,
+      "y": 836
+    },
+    "second": {
+      "x": 1140,
+      "y": 866
+    },
+    "third": {
+      "x": 1260,
+      "y": 881
+    }
+  },
   "spawn": {
     "margin": 100
   },

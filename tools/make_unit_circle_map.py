@@ -126,6 +126,8 @@ data = {
     "width": W, "height": H,
     "background": "/maps/unit-circle/background.svg",
     "playground": {"x": CX, "y": CY, "r": 180, "name": PLAYGROUND_NAME},
+    # Where a character stands on each podium step during the ceremony (the steps are in the picture)
+    "podium": {"first": {"x": CX, "y": CY - 64}, "second": {"x": CX - 60, "y": CY - 34}, "third": {"x": CX + 60, "y": CY - 19}},
     "spawn": {"margin": 100},
     "locations": locations,
     "obstacles": OBSTACLES,

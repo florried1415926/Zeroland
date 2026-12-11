@@ -182,7 +182,7 @@ await room.leave();
   await sleep(200);
   short.send("start");
   await sleep(2800);
-  assert.equal((short.state as any).phase, "ended");
+  assert.equal((short.state as any).phase, "ceremony");
   assert.equal((short.state as any).remainingMs, 0);
   const denied = next<{ message: string }>(short, "denied");
   short.send("open", { locationId: "loc-30" });

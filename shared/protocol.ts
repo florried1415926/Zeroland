@@ -58,3 +58,6 @@ export interface CheckpointMsg {
   /** Treasure is locked because living points reached 0. */
   treasureLocked: boolean;
 }
+
+/** server → page: the open question was cancelled because time ran out (no points). */
+export interface CancelledMsg { message: string }
