@@ -14,6 +14,18 @@ A browser-based multiplayer math and computer science game for one high school c
 
 In production the server also serves the built web page, so everything runs as one Render web service at one address.
 
+## Milestone 6: survival rules
+
+Times in the rules are time played; the on-screen clock counts down from 7:00.
+
+| Time played | Clock shows | What happens |
+| --- | --- | --- |
+| 2:00 | 5:00 | Checkpoint: uses 1 supply, or −3 living without one |
+| 4:00 | 3:00 | Checkpoint |
+| 6:00 | 1:00 | Checkpoint, plus −3 living for anyone who never found shelter |
+
+Living points never go below 0. A deduction that leaves a player at 0 locks treasure until they answer any food, water or shelter question (even a 0-point one). The score panel shows the next checkpoint in clock time and what it will do; a card explains each checkpoint as it happens. Values are in `server/src/settings.ts`.
+
 ## Milestone 5: reconnecting and load test
 
 - **A dropped connection keeps the player's place.** The server holds it for the rest of the match (30 s in the lobby). The page retries by itself for a few minutes and shows "Connection lost. Reconnecting…"; others see the player faded meanwhile. Score, progress, position and any open question come back.

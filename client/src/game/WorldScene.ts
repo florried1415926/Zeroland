@@ -29,6 +29,8 @@ export interface SceneController {
   requestOpen(locationId: string): void;
   /** How many of a location's three questions this player has answered. */
   progressAt(locationId: string): number;
+  /** Living points reached 0: treasure can't be opened until a living resource is collected. */
+  treasureLocked(): boolean;
 }
 
 export interface WorldSceneOptions {
@@ -245,7 +247,10 @@ export class WorldScene extends Phaser.Scene {
     }
     const done = this.opts.controller.progressAt(loc.id);
     this.nearBannerText.setText(`${RESOURCE_NAMES[loc.type]} at ${loc.label}`);
-    this.nearBannerHint.setText(done >= 3 ? "All 3 questions done ✓" : `Press E · question ${done + 1} of 3`);
+    const locked = loc.type === "treasure" && this.opts.controller.treasureLocked() && done < 3;
+    this.nearBannerHint.setText(
+      done >= 3 ? "All 3 questions done ✓" : locked ? "Locked: living points are 0" : `Press E · question ${done + 1} of 3`,
+    );
     const w = Math.max(this.nearBannerText.width, this.nearBannerHint.width) + 36;
     const h = 74;
     const treasure = loc.type === "treasure";

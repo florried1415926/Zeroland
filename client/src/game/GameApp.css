@@ -431,3 +431,59 @@ kbd {
 }
 
 .version { margin: 16px 0 0; font-size: 11px; color: #9aa0a6; }
+
+/* ---------- Checkpoints ---------- */
+
+.cp-next {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #e0e0e0;
+  font-size: 13px;
+  color: #3c4043;
+}
+
+.cp-next-title { font-weight: 700; color: #1d1d1f; }
+.cp-warn { color: #a50e0e; }
+.cp-warn .cp-next-title { color: #a50e0e; }
+.cp-none { color: #5f6368; }
+
+.locked-note {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: #fff3b0;
+  color: #7a5a00;
+  font-size: 12px;
+  font-weight: 600;
+  max-width: 200px;
+}
+
+.cp-card {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 260px;
+  max-width: 420px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: #fff;
+  color: #1d1d1f;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  border-top: 6px solid #2e9e5b;
+  font-size: 16px;
+  line-height: 1.5;
+  text-align: center;
+  z-index: 15;
+  pointer-events: none;
+}
+
+.cp-card-bad { border-top-color: #c5221f; }
+.cp-card-title { font-weight: 800; font-size: 18px; margin-bottom: 2px; }
+.cp-card-lock { margin-top: 6px; font-size: 14px; color: #7a5a00; }
+
+@media (max-width: 700px) {
+  .cp-next { font-size: 11px; }
+  .locked-note { font-size: 11px; }
+}
+.cp-card-note { font-size: 13px; color: #5f6368; }

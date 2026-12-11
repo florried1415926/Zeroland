@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Phaser from "phaser";
 import { Client, type Room } from "@colyseus/sdk";
 import type { MapData } from "../../../shared/mapTypes";
-import type { DeniedMsg, InvalidMsg, PositionMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol";
+import type { CheckpointMsg, DeniedMsg, InvalidMsg, PositionMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol";
 import unitCircleMap from "../../../shared/maps/unit-circle.json";
 import { SERVER_URL } from "../net";
 import { WorldScene, type OtherPlayer } from "./WorldScene";
@@ -76,8 +76,13 @@ interface View {
   phase: string;
   hostId: string;
   remainingMs: number;
+  /** Checkpoints still to come, as the countdown clock will show them (ms left) */
+  checkpointsLeftMs: number[];
+  shelterCheckLeftMs: number;
+  supplyPenalty: number;
+  shelterPenalty: number;
   players: LobbyPlayer[];
-  me: { living: number; treasure: number; supplies: number; hasShelter: boolean } | null;
+  me: { living: number; treasure: number; supplies: number; hasShelter: boolean; treasureLocked: boolean } | null;
 }
 
 /** Resolves once the server's first update, which holds this player, has arrived.
@@ -118,8 +123,14 @@ function readView(room: Room): View {
     phase: s.phase,
     hostId: s.hostId,
     remainingMs: s.remainingMs,
+    checkpointsLeftMs: s.checkpointsLeftMs ? [...s.checkpointsLeftMs] : [],
+    shelterCheckLeftMs: s.shelterCheckLeftMs ?? -1,
+    supplyPenalty: s.supplyPenalty ?? 0,
+    shelterPenalty: s.shelterPenalty ?? 0,
     players,
-    me: me ? { living: me.living, treasure: me.treasure, supplies: me.supplies, hasShelter: me.hasShelter } : null,
+    me: me
+      ? { living: me.living, treasure: me.treasure, supplies: me.supplies, hasShelter: me.hasShelter, treasureLocked: !!me.treasureLocked }
+      : null,
   };
 }
 
@@ -142,6 +153,7 @@ export default function GameApp() {
   const [invalid, setInvalid] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [checkpoint, setCheckpoint] = useState<CheckpointMsg | null>(null);
 
   const hostRef = useRef<HTMLDivElement>(null);
   const roomRef = useRef<Room | null>(null);
@@ -173,7 +185,14 @@ export default function GameApp() {
     let room: Room | null = null;
     try {
       const client = new Client(SERVER_URL);
-      room = how === "create" ? await client.create("match", { name: trimmed, themeId }) : await client.joinById(roomCode, { name: trimmed });
+      // ?fast (for automated tests) asks for a short match; the server ignores it outside test mode.
+      const fast = new URLSearchParams(window.location.search).has("fast")
+        ? { testSettings: { matchSeconds: 40, checkpointSeconds: [8, 16, 24], shelterCheckSeconds: 24 } }
+        : {};
+      room =
+        how === "create"
+          ? await client.create("match", { name: trimmed, themeId, ...fast })
+          : await client.joinById(roomCode, { name: trimmed });
       roomRef.current = room;
       wireRoom(room);
       await firstStateWithMe(room);
@@ -227,6 +246,11 @@ export default function GameApp() {
       showToast(m.message);
     });
     room.onMessage("position", (p: PositionMsg) => sceneRef.current?.setPlayerPosition(p.x, p.y));
+    room.onMessage("checkpoint", (c: CheckpointMsg) => {
+      setCheckpoint(c);
+      sceneRef.current?.refreshBanner();
+      window.setTimeout(() => setCheckpoint((cur) => (cur === c ? null : cur)), 6000);
+    });
 
     // A dropped connection: keep retrying for a few minutes; the server holds the place.
     room.reconnection.maxRetries = 40;
@@ -302,6 +326,7 @@ export default function GameApp() {
         sendMove: (x, y) => room.send("move", { x, y }),
         requestOpen: (locationId) => room.send("open", { locationId }),
         progressAt: (locationId) => (room.state as any).players.get(room.sessionId)?.progress?.get(locationId) ?? 0,
+        treasureLocked: () => !!(room.state as any).players.get(room.sessionId)?.treasureLocked,
         otherPlayers: () => {
           const out: OtherPlayer[] = [];
           (room.state as any).players.forEach((p: any, id: string) => {
@@ -513,6 +538,8 @@ export default function GameApp() {
               <img src="/icons/shelter.svg" alt="" width={20} height={20} /> {me.hasShelter ? "Shelter ✓" : "No shelter"}
             </span>
           </div>
+          <NextCheckpoint view={view} />
+          {me.treasureLocked && <div className="locked-note">🔒 Treasure locked: answer a food, water or shelter question</div>}
         </div>
       )}
 
@@ -529,6 +556,8 @@ export default function GameApp() {
       {toast && <div className="toast">{toast}</div>}
 
       {connection !== "ok" && <ConnectionNotice state={connection} />}
+
+      {checkpoint && view.phase === "playing" && <CheckpointCard c={checkpoint} view={view} />}
 
       {question && (
         <QuestionModal
@@ -600,6 +629,39 @@ function ConnectionNotice({ state }: { state: "reconnecting" | "lost" }) {
           </button>
         </>
       )}
+    </div>
+  );
+}
+
+/** "Next checkpoint at 5:00": what it will do to this player if nothing changes. */
+function NextCheckpoint({ view }: { view: View }) {
+  const me = view.me;
+  if (!me || view.phase !== "playing") return null;
+  const next = view.checkpointsLeftMs[0];
+  if (next === undefined) return <div className="cp-next cp-none">No more checkpoints</div>;
+  const shelterToo = view.shelterCheckLeftMs >= 0 && Math.abs(view.shelterCheckLeftMs - next) < 500;
+  const willLose = (me.supplies > 0 ? 0 : view.supplyPenalty) + (shelterToo && !me.hasShelter ? view.shelterPenalty : 0);
+  return (
+    <div className={`cp-next ${willLose ? "cp-warn" : ""}`}>
+      <div className="cp-next-title">Next checkpoint at {clock(next)}</div>
+      <div>{me.supplies > 0 ? "Uses 1 supply" : `No supply: −${view.supplyPenalty} living`}</div>
+      {shelterToo && <div>{me.hasShelter ? "Shelter check: safe ✓" : `Shelter check: −${view.shelterPenalty} living`}</div>}
+    </div>
+  );
+}
+
+function CheckpointCard({ c, view }: { c: CheckpointMsg; view: View }) {
+  const lost = c.supplyLoss + c.shelterLoss;
+  const capped = (c.supplyLoss > 0 && c.supplyLoss < view.supplyPenalty) || (c.shelterLoss > 0 && c.shelterLoss < view.shelterPenalty);
+  return (
+    <div className={`cp-card ${lost ? "cp-card-bad" : "cp-card-ok"}`} role="status">
+      <div className="cp-card-title">Checkpoint at {c.clock}</div>
+      {c.usedSupply && <div>Used 1 supply ✓</div>}
+      {c.supplyLoss > 0 && <div>No supply: −{c.supplyLoss} living</div>}
+      {c.shelterOk && <div>Shelter ✓</div>}
+      {c.shelterLoss > 0 && <div>No shelter: −{c.shelterLoss} living</div>}
+      {capped && <div className="cp-card-note">(Living points can't go below 0.)</div>}
+      {c.treasureLocked && <div className="cp-card-lock">Living points are 0: treasure is locked until you answer a food, water or shelter question.</div>}
     </div>
   );
 }

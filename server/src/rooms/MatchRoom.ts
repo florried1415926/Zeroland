@@ -2,7 +2,7 @@ import { Room, matchMaker, type Client, type Deferred } from "colyseus";
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import type { MapLocation } from "../../../shared/mapTypes.js";
 import { INTERACT_RADIUS, PLAYER_SPEED, randomSpawn, resolveCollisions } from "../../../shared/movement.js";
-import type { AnswerMsg, MoveMsg, OpenMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol.js";
+import type { AnswerMsg, CheckpointMsg, MoveMsg, OpenMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol.js";
 import { checkMathAnswer } from "../answers.js";
 import { LEVELS, loadTheme, type Question, type Theme } from "../content.js";
 import { DEFAULT_SETTINGS, type GameSettings } from "../settings.js";
@@ -23,6 +23,8 @@ export const MatchPlayer = schema({
   hasShelter: t.boolean(),
   /** false while the player's connection has dropped and the server is holding their place */
   connected: t.boolean(),
+  /** Living points hit 0 at a checkpoint: treasure stays locked until a food, water or shelter question is answered */
+  treasureLocked: t.boolean(),
   /** location id → how many of its three questions this player has answered correctly */
   progress: t.map("number"),
 }, "MatchPlayer");
@@ -35,6 +37,13 @@ export const MatchState = schema({
   phase: t.string(), // "lobby" | "playing" | "ended"
   hostId: t.string(),
   remainingMs: t.number(),
+  /** Checkpoints still to come, as the countdown clock will show them (ms left) */
+  checkpointsLeftMs: t.array("number"),
+  /** When the shelter check comes, as ms left on the clock; -1 once it has happened */
+  shelterCheckLeftMs: t.number(),
+  /** Living points lost without a supply at a checkpoint, and without shelter at the shelter check */
+  supplyPenalty: t.number(),
+  shelterPenalty: t.number(),
   players: t.map(MatchPlayer),
 }, "MatchState");
 export type MatchState = SchemaType<typeof MatchState>;
@@ -79,11 +88,14 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   private priv = new Map<string, PrivateInfo>();
   /** session id → the held place of a player whose connection dropped */
   private held = new Map<string, Deferred<Client>>();
+  private checkpointsDone = 0;
+  private shelterChecked = false;
 
-  async onCreate(options: { themeId?: string; testMatchSeconds?: number }) {
+  async onCreate(options: { themeId?: string; testMatchSeconds?: number; testSettings?: Partial<GameSettings> }) {
     this.theme = loadTheme(options?.themeId ?? "unit-circle");
     // Automated tests may shorten the match; never honoured in normal use.
     if (testMode() && options?.testMatchSeconds) this.settings = { ...this.settings, matchSeconds: options.testMatchSeconds };
+    if (testMode() && options?.testSettings) this.settings = { ...this.settings, ...options.testSettings };
 
     this.roomId = await this.uniqueCode();
     this.setState(new MatchState());
@@ -93,6 +105,9 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.state.phase = "lobby";
     this.state.hostId = "";
     this.state.remainingMs = this.settings.matchSeconds * 1000;
+    this.state.supplyPenalty = this.settings.supplyPenalty;
+    this.state.shelterPenalty = this.settings.shelterPenalty;
+    this.resetCheckpointClock();
 
     this.clock.setInterval(() => this.tick(), 250);
 
@@ -135,6 +150,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     player.supplies = 0;
     player.hasShelter = false;
     player.connected = true;
+    player.treasureLocked = false;
     if (testMode() && options?.testSpawn) {
       player.x = options.testSpawn.x;
       player.y = options.testSpawn.y;
@@ -174,7 +190,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   private takeOver(oldId: string, client: Client) {
     const old = this.state.players.get(oldId)!;
     const player = new MatchPlayer();
-    for (const key of ["name", "color", "joinOrder", "x", "y", "living", "treasure", "supplies", "hasShelter"] as const) {
+    for (const key of ["name", "color", "joinOrder", "x", "y", "living", "treasure", "supplies", "hasShelter", "treasureLocked"] as const) {
       (player as any)[key] = (old as any)[key];
     }
     old.progress.forEach((v: number, k: string) => player.progress.set(k, v));
@@ -267,10 +283,71 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     // Joining after this point is limited in onJoin to players coming back to a held place.
   }
 
+  /** Publishes when the checkpoints come, in countdown-clock terms (ms left). */
+  private resetCheckpointClock() {
+    const total = this.settings.matchSeconds * 1000;
+    this.state.checkpointsLeftMs.clear();
+    for (const s of this.settings.checkpointSeconds.slice(this.checkpointsDone)) this.state.checkpointsLeftMs.push(total - s * 1000);
+    this.state.shelterCheckLeftMs = this.shelterChecked ? -1 : total - this.settings.shelterCheckSeconds * 1000;
+  }
+
+  /** Runs every checkpoint whose time has come: supplies, then shelter. */
+  private runCheckpoints(playedMs: number) {
+    const cps = this.settings.checkpointSeconds;
+    while (true) {
+      const supplyDue = this.checkpointsDone < cps.length && playedMs >= cps[this.checkpointsDone] * 1000;
+      const shelterDue = !this.shelterChecked && playedMs >= this.settings.shelterCheckSeconds * 1000;
+      if (!supplyDue && !shelterDue) break;
+      // Handle whichever comes first; at the same moment, both together.
+      const supplyAt = supplyDue ? cps[this.checkpointsDone] : Infinity;
+      const shelterAt = shelterDue ? this.settings.shelterCheckSeconds : Infinity;
+      const doSupply = supplyDue && supplyAt <= shelterAt;
+      const doShelter = shelterDue && shelterAt <= supplyAt;
+      const atSeconds = Math.min(supplyAt, shelterAt);
+      if (doSupply) this.checkpointsDone++;
+      if (doShelter) this.shelterChecked = true;
+      const clockMs = this.settings.matchSeconds * 1000 - atSeconds * 1000;
+
+      this.state.players.forEach((player: MatchPlayer, id: string) => {
+        let usedSupply = false;
+        let supplyLoss = 0;
+        let shelterLoss = 0;
+        if (doSupply) {
+          if (player.supplies > 0) {
+            player.supplies -= 1;
+            usedSupply = true;
+          } else {
+            supplyLoss = Math.min(player.living, this.settings.supplyPenalty);
+            player.living -= supplyLoss;
+          }
+        }
+        if (doShelter && !player.hasShelter) {
+          shelterLoss = Math.min(player.living, this.settings.shelterPenalty);
+          player.living -= shelterLoss;
+        }
+        // A deduction that leaves (or finds) the player at 0 locks treasure.
+        const deducted = (doSupply && !usedSupply) || (doShelter && !player.hasShelter);
+        if (deducted && player.living === 0) player.treasureLocked = true;
+        const msg: CheckpointMsg = {
+          clock: clockText(clockMs),
+          usedSupply,
+          supplyLoss,
+          shelterLoss,
+          shelterOk: doShelter && player.hasShelter,
+          living: player.living,
+          treasureLocked: player.treasureLocked,
+        };
+        this.clients.getById(id)?.send("checkpoint", msg);
+      });
+      this.resetCheckpointClock();
+    }
+  }
+
   private tick() {
     if (this.state.phase !== "playing") return;
     const left = Math.max(0, this.endsAt - Date.now());
     this.state.remainingMs = left;
+    this.runCheckpoints(this.settings.matchSeconds * 1000 - left);
     if (left === 0) {
       this.state.phase = "ended";
       for (const p of this.priv.values()) p.open = null; // unfinished questions don't count
@@ -316,6 +393,9 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     }
     const done = player.progress.get(location.id) ?? 0;
     if (done >= LEVELS.length) return client.send("denied", { message: "You've answered every question here. Try another location." });
+    if (location.type === "treasure" && player.treasureLocked) {
+      return client.send("denied", { message: "Treasure is locked: your living points reached 0. Answer a food, water or shelter question to unlock it." });
+    }
 
     const level = LEVELS[done];
     let question: Question | undefined;
@@ -417,6 +497,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     }
     if (kind === "supply") player.supplies += this.settings.suppliesPerQuestion;
     if (kind === "shelter" && levelIndex === 0) player.hasShelter = true;
+    // Any food, water or shelter answer unlocks treasure again.
+    if (kind !== "treasure") player.treasureLocked = false;
   }
 
   private rewardText(location: MapLocation, levelIndex: number): string {
@@ -428,6 +510,11 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     if (kind === "shelter" && levelIndex === 0) parts.push("shelter for the whole game");
     return parts.join(", ") || "no points";
   }
+}
+
+function clockText(ms: number) {
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
 function shuffle<T>(a: T[]): T[] {

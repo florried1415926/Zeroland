@@ -41,3 +41,20 @@ export interface DeniedMsg { message: string }
 
 /** server → page: the server moved the player (an impossible move was corrected). */
 export interface PositionMsg { x: number; y: number }
+
+/** server → page: what a checkpoint did to this player. */
+export interface CheckpointMsg {
+  /** The countdown clock when it happened, e.g. "5:00". */
+  clock: string;
+  /** A supply was used up (no points lost for supplies). */
+  usedSupply: boolean;
+  /** Living points lost for having no supply (0 if a supply was used). */
+  supplyLoss: number;
+  /** Living points lost for never having found shelter (0 if not a shelter check, or sheltered). */
+  shelterLoss: number;
+  /** True if this was the shelter check and the player had shelter. */
+  shelterOk: boolean;
+  living: number;
+  /** Treasure is locked because living points reached 0. */
+  treasureLocked: boolean;
+}
