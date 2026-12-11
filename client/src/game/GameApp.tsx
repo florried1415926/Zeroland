@@ -25,7 +25,13 @@ interface LobbyPlayer {
 const SESSION_KEY = "zeroland-session";
 const SESSION_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
+// The rejoin pass changes after every reconnect, and the library swaps in the new one a
+// moment after reporting the reconnect, so the page re-saves whenever it changes.
+let lastSavedToken = "";
+
 function saveSession(room: Room) {
+  if (!room.reconnectionToken) return;
+  lastSavedToken = room.reconnectionToken;
   try {
     localStorage.setItem(SESSION_KEY, JSON.stringify({ token: room.reconnectionToken, savedAt: Date.now() }));
   } catch {
@@ -33,6 +39,7 @@ function saveSession(room: Room) {
   }
 }
 function forgetSession() {
+  lastSavedToken = "";
   try {
     localStorage.removeItem(SESSION_KEY);
   } catch {
@@ -175,6 +182,7 @@ export default function GameApp() {
     // Test hook: with ?debug in the address, scripts can reach the room (e.g. to drop the connection).
     if (new URLSearchParams(window.location.search).has("debug")) (window as unknown as { zeroRoom: Room }).zeroRoom = room;
     room.onStateChange(() => {
+      if (room.reconnectionToken && room.reconnectionToken !== lastSavedToken && roomRef.current === room) saveSession(room);
       const v = readView(room);
       setView(v);
       sceneRef.current?.refreshBanner();
@@ -216,7 +224,7 @@ export default function GameApp() {
     });
     room.onReconnect(() => {
       setConnection("ok");
-      saveSession(room);
+      window.setTimeout(() => roomRef.current === room && saveSession(room), 500);
       if (!questionOpen.current) sceneRef.current?.setInputEnabled(true);
       room.send("resume");
     });

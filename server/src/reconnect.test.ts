@@ -59,6 +59,8 @@ await reconnected;
 await sleep(200);
 assert.equal(ben.sessionId, benId);
 assert.equal(S(host).players.get(benId).connected, true);
+// The rejoin pass changes after a reconnect: the page must keep the newest one (see GameApp saveSession)
+const tokenAfterBlip = ben.reconnectionToken;
 {
   const again = next<QuestionMsg>(ben, "question");
   ben.send("resume");
@@ -72,8 +74,9 @@ assert.equal(S(host).players.get(benId).connected, true);
 await sleep(200);
 assert.equal(S(host).players.get(benId).supplies, 2);
 
-// 2. The tab is closed and opened again: a new page rejoins with the saved token
+// 2. After that blip, the tab is closed and opened again: a new page rejoins with the newest token
 const token = ben.reconnectionToken;
+assert.equal(token, tokenAfterBlip);
 ben.reconnection.enabled = false;
 void ben.leave(false);
 await sleep(300);
