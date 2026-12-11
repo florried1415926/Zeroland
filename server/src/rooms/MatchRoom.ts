@@ -1,4 +1,4 @@
-import { Room, matchMaker, type Client } from "colyseus";
+import { Room, matchMaker, type Client, type Deferred } from "colyseus";
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import type { MapLocation } from "../../../shared/mapTypes.js";
 import { INTERACT_RADIUS, PLAYER_SPEED, randomSpawn, resolveCollisions } from "../../../shared/movement.js";
@@ -77,6 +77,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   private endsAt = 0;
   private joinCounter = 0;
   private priv = new Map<string, PrivateInfo>();
+  /** session id → the held place of a player whose connection dropped */
+  private held = new Map<string, Deferred<Client>>();
 
   async onCreate(options: { themeId?: string; testMatchSeconds?: number }) {
     this.theme = loadTheme(options?.themeId ?? "unit-circle");
@@ -117,7 +119,13 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   }
 
   onJoin(client: Client, options?: { name?: string; testSpawn?: { x: number; y: number } }) {
-    if (this.state.phase !== "lobby") throw new Error("This match has already started.");
+    if (this.state.phase !== "lobby") {
+      // After the start, only someone whose place is being held can come back in, by typing the same name.
+      const oldId = this.heldPlaceFor(String(options?.name ?? ""));
+      if (!oldId) throw new Error("This match has already started.");
+      this.takeOver(oldId, client);
+      return;
+    }
     const player = new MatchPlayer();
     player.name = this.uniqueName(String(options?.name ?? ""));
     player.joinOrder = this.joinCounter++;
@@ -144,7 +152,44 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       this.state.phase === "lobby"
         ? LOBBY_RECONNECT_SECONDS
         : Math.ceil(this.state.remainingMs / 1000) + AFTER_MATCH_RECONNECT_SECONDS;
-    this.allowReconnection(client, seconds);
+    const place = this.allowReconnection(client, seconds);
+    this.held.set(client.sessionId, place);
+    place.then(
+      () => this.held.delete(client.sessionId),
+      () => this.held.delete(client.sessionId),
+    );
+  }
+
+  /** The session id of a disconnected player with this name, if any. */
+  private heldPlaceFor(rawName: string): string | null {
+    const name = rawName.replace(/\s+/g, " ").trim().toLowerCase();
+    if (!name) return null;
+    for (const [id, p] of this.state.players.entries() as Iterable<[string, MatchPlayer]>) {
+      if (!p.connected && this.held.has(id) && p.name.toLowerCase() === name) return id;
+    }
+    return null;
+  }
+
+  /** Moves a held player (scores, progress, position, host role) to a new connection. */
+  private takeOver(oldId: string, client: Client) {
+    const old = this.state.players.get(oldId)!;
+    const player = new MatchPlayer();
+    for (const key of ["name", "color", "joinOrder", "x", "y", "living", "treasure", "supplies", "hasShelter"] as const) {
+      (player as any)[key] = (old as any)[key];
+    }
+    old.progress.forEach((v: number, k: string) => player.progress.set(k, v));
+    player.connected = true;
+    if (this.state.hostId === oldId) this.state.hostId = client.sessionId;
+    const info = this.priv.get(oldId);
+    this.priv.delete(oldId);
+    this.state.players.delete(oldId);
+    this.state.players.set(client.sessionId, player);
+    this.priv.set(client.sessionId, info ?? { open: null, pending: new Map(), seen: new Set(), lastMoveAt: Date.now() });
+    this.priv.get(client.sessionId)!.lastMoveAt = Date.now();
+    // Give up the old held place; its onLeave finds nothing left to remove.
+    const place = this.held.get(oldId);
+    this.held.delete(oldId);
+    place?.reject();
   }
 
   onReconnect(client: Client) {
@@ -219,7 +264,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.state.phase = "playing";
     this.endsAt = now + this.settings.matchSeconds * 1000;
     this.state.remainingMs = this.settings.matchSeconds * 1000;
-    this.lock(); // no joining once the match has started
+    // Joining after this point is limited in onJoin to players coming back to a held place.
   }
 
   private tick() {

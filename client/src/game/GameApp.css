@@ -429,3 +429,5 @@ kbd {
 @media (pointer: coarse) {
   .hud-bottom { display: none; }
 }
+
+.version { margin: 16px 0 0; font-size: 11px; color: #9aa0a6; }

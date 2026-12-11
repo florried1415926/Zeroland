@@ -27,31 +27,44 @@ const SESSION_MAX_AGE_MS = 3 * 60 * 60 * 1000;
 
 // The rejoin pass changes after every reconnect, and the library swaps in the new one a
 // moment after reporting the reconnect, so the page re-saves whenever it changes.
+// Each tab keeps its own copy (sessionStorage, survives a reload); the shared copy
+// (localStorage) is for a closed-and-reopened tab.
 let lastSavedToken = "";
+
+interface Saved {
+  token: string;
+  code: string;
+  savedAt: number;
+}
 
 function saveSession(room: Room) {
   if (!room.reconnectionToken) return;
   lastSavedToken = room.reconnectionToken;
+  const data = JSON.stringify({ token: room.reconnectionToken, code: room.roomId, savedAt: Date.now() });
   try {
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ token: room.reconnectionToken, savedAt: Date.now() }));
+    sessionStorage.setItem(SESSION_KEY, data);
+    localStorage.setItem(SESSION_KEY, data);
   } catch {
-    /* private browsing: rejoining after a reload won't work, the rest will */
+    /* private browsing: rejoining after a reload won't work; rejoining with code and name will */
   }
 }
 function forgetSession() {
   lastSavedToken = "";
   try {
+    sessionStorage.removeItem(SESSION_KEY);
     localStorage.removeItem(SESSION_KEY);
   } catch {
     /* ignore */
   }
 }
-function savedSession(): string | null {
-  try {
-    const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null");
-    if (s?.token && Date.now() - s.savedAt < SESSION_MAX_AGE_MS) return s.token;
-  } catch {
-    /* ignore */
+function savedSession(): Saved | null {
+  for (const store of [() => sessionStorage, () => localStorage]) {
+    try {
+      const s = JSON.parse(store().getItem(SESSION_KEY) ?? "null");
+      if (s?.token && Date.now() - s.savedAt < SESSION_MAX_AGE_MS) return s;
+    } catch {
+      /* ignore */
+    }
   }
   return null;
 }
@@ -172,7 +185,8 @@ export default function GameApp() {
       roomRef.current = null;
       const msg = String((e as Error)?.message ?? "");
       if (how === "join" && /not found|invalid|no rooms|disposed/i.test(msg)) setError(`There's no room with the code ${roomCode}. Check the code with the person who made it. (If the game server restarted, older rooms are gone: make a new one.)`);
-      else if (how === "join" && /locked|started|full/i.test(msg)) setError("That match has already started, so it can't be joined.");
+      else if (how === "join" && /locked|started|full/i.test(msg))
+        setError("That match has already started. Players who were in it can get back in by typing exactly the same name they used.");
       else setError("Couldn't reach the game server. It may be waking up or restarting: try again in a minute.");
       setScreen("home");
     }
@@ -236,8 +250,9 @@ export default function GameApp() {
 
   // Reopened or reloaded page: go straight back into the match.
   useEffect(() => {
-    const token = savedSession();
-    if (!token || roomRef.current) return;
+    const saved = savedSession();
+    if (!saved || roomRef.current) return;
+    const token = saved.token;
     let cancelled = false;
     (async () => {
       try {
@@ -254,10 +269,11 @@ export default function GameApp() {
         if (cancelled) return;
         forgetSession();
         const msg = String((e as Error)?.message ?? "");
+        setCode(saved.code ?? "");
         setError(
           /fetch failed|failed to fetch|network|load failed/i.test(msg)
-            ? "Couldn't reach the game server to rejoin your match. It may be restarting: wait a minute, then join again."
-            : "Your last match isn't running any more (the game server may have restarted). Create or join a new room.",
+            ? "Couldn't reach the game server to rejoin your match. It may be restarting: wait a minute, then click Join."
+            : `Couldn't rejoin automatically. If match ${saved.code} is still running, click Join with the same name to get back in. Otherwise, create or join a new room.`,
         );
         setScreen("home");
       }
@@ -402,6 +418,7 @@ export default function GameApp() {
 
           {busy && <p className="start-note">{savedSession() ? "Rejoining your match…" : "Connecting…"}</p>}
           {error && <p className="start-error">{error}</p>}
+          <p className="version">Version {__BUILD_ID__}</p>
         </div>
       </div>
     );
@@ -446,6 +463,7 @@ export default function GameApp() {
           <button className="secondary start-button lobby-leave" onClick={leaveRoom}>
             Leave room
           </button>
+          <p className="version">Version {__BUILD_ID__}</p>
         </div>
         {toast && <div className="toast">{toast}</div>}
         {connection !== "ok" && <ConnectionNotice state={connection} />}

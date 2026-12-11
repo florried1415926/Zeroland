@@ -118,6 +118,59 @@ await sleep(200);
 assert.equal(liaBack.sessionId, liaId);
 assert.equal(S(lobbyMate).players.get(liaId).connected, true);
 
+// 5. The rejoin pass is lost (new laptop, cleared browser): the same name and the room code get the held place back
+{
+  const h = await new Client(URL).create("match", { name: "Ms Deng", testSpawn: { x: 1200, y: 1300 } });
+  const kid = await new Client(URL).joinById(h.roomId, { name: "Kim", testSpawn: near30 });
+  await sleep(200);
+  h.send("start");
+  await sleep(300);
+  kid.send("open", { locationId: "loc-30" });
+  const fq = await next<QuestionMsg>(kid, "question");
+  const fb = theme.questions.find((b) => b.text === fq.text)!;
+  kid.send("answer", { choice: fq.choices!.indexOf(fb.choices![0]) });
+  await next<ResultMsg>(kid, "result");
+  await sleep(200);
+
+  // The host's connection drops and the pass is lost
+  const hostId = h.sessionId;
+  h.reconnection.enabled = false;
+  void h.leave(false);
+  await sleep(300);
+  assert.equal(S(kid).players.get(hostId).connected, false);
+
+  // Someone else's name, or a connected player's name, can't get in after the start
+  await assert.rejects(new Client(URL).joinById(h.roomId, { name: "Stranger" }));
+  await assert.rejects(new Client(URL).joinById(h.roomId, { name: "Kim" }));
+
+  // The host comes back with the same name (any capitalization): same place, still host
+  const back = await new Client(URL).joinById(h.roomId, { name: "ms deng" });
+  await sleep(300);
+  assert.equal(S(kid).players.size, 2, "no duplicate player");
+  assert.equal(S(kid).players.get(hostId), undefined, "the old place is handed over, not copied");
+  const me2 = S(back).players.get(back.sessionId);
+  assert.equal(me2.name, "Ms Deng");
+  assert.equal(me2.connected, true);
+  assert.equal(S(back).hostId, back.sessionId);
+  assert.equal(S(back).phase, "playing");
+
+  // A player who had progress keeps it the same way
+  const kidId = kid.sessionId;
+  kid.reconnection.enabled = false;
+  void kid.leave(false);
+  await sleep(300);
+  const kid2 = await new Client(URL).joinById(h.roomId, { name: "Kim" });
+  await sleep(300);
+  const k = S(kid2).players.get(kid2.sessionId);
+  assert.equal(k.supplies, 1);
+  assert.equal(k.progress.get("loc-30"), 1);
+  assert.equal(S(kid2).players.get(kidId), undefined);
+  // and can keep playing
+  kid2.send("open", { locationId: "loc-30" });
+  assert.equal((await next<QuestionMsg>(kid2, "question")).level, "medium");
+  for (const r of [back, kid2]) await r.leave();
+}
+
 for (const r of [host, lobbyMate, liaBack]) await r.leave();
 console.log("reconnect tests passed");
 await (server as any).gracefullyShutdown(false);
