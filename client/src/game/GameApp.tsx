@@ -274,9 +274,7 @@ export default function GameApp() {
       if (gameRef.current && (showsLobby(v) || v.round !== gameRoundRef.current)) {
         // Back to the lobby, or a new match started while this player was still on the results:
         // the map starts fresh for the new match.
-        gameRef.current.destroy(true);
-        gameRef.current = null;
-        sceneRef.current = null;
+        stopGame();
         questionOpen.current = false;
         setQuestion(null);
         setResult(null);
@@ -343,9 +341,7 @@ export default function GameApp() {
         const roomCode = (room.state as any)?.code ?? "";
         forgetSession();
         roomRef.current = null;
-        gameRef.current?.destroy(true);
-        gameRef.current = null;
-        sceneRef.current = null;
+        stopGame();
         setView(null);
         setCode(roomCode);
         setError(
@@ -452,15 +448,27 @@ export default function GameApp() {
     [],
   );
 
+  /** Stops the map right away: the canvas leaves the page now, the engine shuts down on its next frame. */
+  function stopGame() {
+    const game = gameRef.current;
+    gameRef.current = null;
+    sceneRef.current = null;
+    if (!game) return;
+    game.canvas?.remove();
+    try {
+      game.destroy(true);
+    } catch {
+      // Already shutting down
+    }
+  }
+
   function leaveRoom() {
     forgetSession();
     const room = roomRef.current;
     roomRef.current = null;
     room?.leave();
     // Stop the map too, or it keeps drawing over the start screen.
-    gameRef.current?.destroy(true);
-    gameRef.current = null;
-    sceneRef.current = null;
+    stopGame();
     setView(null);
     setScreen("home");
   }
@@ -484,7 +492,7 @@ export default function GameApp() {
   if (screen !== "room" || !view) {
     const busy = screen === "connecting";
     return (
-      <div className="start">
+      <div className="start" key="start">
         <div className="start-card">
           <img src="/icons/treasure.svg" alt="" width={56} height={56} />
           <h1>Zeroland</h1>
@@ -559,7 +567,7 @@ export default function GameApp() {
     // After a match, some players may still be looking at their results.
     const watching = view.phase === "ceremony" ? view.players.filter((p) => !p.inLobby) : [];
     return (
-      <div className="start">
+      <div className="start" key="start">
         <div className="start-card lobby-card">
           <div className="lobby-world">{view.themeName}</div>
           <div className="lobby-code-label">Room code</div>
@@ -614,7 +622,8 @@ export default function GameApp() {
   const low = view.remainingMs < 60_000;
 
   return (
-    <div className="game">
+    // Its own key: React must never reuse this box (with the map inside) for the lobby or start screen.
+    <div className="game" key="game">
       <div ref={hostRef} className="game-canvas" />
 
       <div className="hud hud-top">
