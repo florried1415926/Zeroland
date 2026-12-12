@@ -4,7 +4,9 @@ import type { MapLocation } from "../../../shared/mapTypes.js";
 import { INTERACT_RADIUS, PLAYER_SPEED, randomSpawn, resolveCollisions } from "../../../shared/movement.js";
 import type { AnswerMsg, CancelledMsg, CheckpointMsg, MoveMsg, OpenMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol.js";
 import { checkMathAnswer } from "../answers.js";
+import { randomBytes, randomUUID } from "node:crypto";
 import { LEVELS, loadTheme, type Question, type Theme } from "../content.js";
+import { KEEP_MS, resultsStore, type AttemptRecord, type Level, type PlayerRecord } from "../results.js";
 import { DEFAULT_SETTINGS, type GameSettings } from "../settings.js";
 
 // One room = one match: a lobby while players join with the room code, then a
@@ -86,11 +88,16 @@ interface PrivateInfo {
   lastMoveAt: number;
   /** Counted for the fact line on the results screen */
   stats: { correct: number; hardCorrect: number; hungry: number };
+  /** Every question answered this match, for the saved results */
+  attempts: AttemptRecord[];
+  /** The private link to this player's saved review, once the match is saved */
+  reviewToken?: string;
 }
 
 const freshInfo = (): PrivateInfo => ({
   open: null, pending: new Map(), seen: new Set(), lastMoveAt: Date.now(),
   stats: { correct: 0, hardCorrect: 0, hungry: 0 },
+  attempts: [],
 });
 
 const testMode = () => process.env.ZEROLAND_TEST === "1";
@@ -123,6 +130,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   private theme!: Theme;
   private settings: GameSettings = DEFAULT_SETTINGS;
   private endsAt = 0;
+  /** When the current match started (ms) */
+  private startedAt = 0;
   private joinCounter = 0;
   private priv = new Map<string, PrivateInfo>();
   /** session id → the held place of a player whose connection dropped */
@@ -264,6 +273,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.state.players.set(client.sessionId, player);
     this.priv.set(client.sessionId, info ?? freshInfo());
     this.priv.get(client.sessionId)!.lastMoveAt = Date.now();
+    this.sendReview(client);
     // Give up the old held place; its onLeave finds nothing left to remove.
     const place = this.held.get(oldId);
     this.held.delete(oldId);
@@ -281,6 +291,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const player = this.state.players.get(client.sessionId);
     const p = this.priv.get(client.sessionId);
     if (!player || !p) return;
+    this.sendReview(client);
     if (this.state.phase !== "lobby") client.send("position", { x: player.x, y: player.y });
     if (p.open && this.inPlay()) client.send("question", p.open.msg);
   }
@@ -354,6 +365,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     for (const info of this.priv.values()) info.lastMoveAt = now;
     this.state.phase = "playing";
     this.state.round += 1;
+    this.startedAt = Date.now();
     this.endsAt = now + this.settings.matchSeconds * 1000;
     this.state.remainingMs = this.settings.matchSeconds * 1000;
     // Joining after this point is limited in onJoin to players coming back to a held place.
@@ -442,6 +454,13 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   private finishMatch() {
     for (const [id, p] of this.priv) {
       if (p.open) {
+        // Still open when time ran out: listed as "not finished" in the student's review.
+        const { question, location, choices, msg: open } = p.open;
+        p.attempts.push({
+          n: p.attempts.length + 1, questionId: question.id, locationLabel: location.label, locationType: location.type,
+          level: open.level as Level, kind: question.kind, text: question.text, choices,
+          correct: null, reward: "", atSeconds: this.secondsIn(),
+        });
         p.open = null;
         const msg: CancelledMsg = { message: "Time's up! That question was cancelled." };
         this.clients.getById(id)?.send("cancelled", msg);
@@ -449,6 +468,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     }
     this.placeAroundGatheringArea();
     this.rankPlayers();
+    void this.saveResults();
     this.state.phase = "ceremony";
     const steps = new Set(this.state.results.map((r: FinalResult) => r.step));
     this.stageQueue = [
@@ -535,6 +555,73 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       p.x = spot.x + (i - (onStep.length - 1) / 2) * 62;
       p.y = spot.y + (i % 2) * 26;
     });
+  }
+
+  private secondsIn() {
+    return Math.round((Date.now() - this.startedAt) / 1000);
+  }
+
+  /** Saves the match for the teacher page, and gives each player the private link to their own review. */
+  private async saveResults() {
+    const levels = (list: AttemptRecord[]) => {
+      const out = { fundamental: { attempted: 0, correct: 0 }, medium: { attempted: 0, correct: 0 }, hard: { attempted: 0, correct: 0 } };
+      for (const a of list) {
+        if (a.correct === null) continue;
+        out[a.level].attempted += 1;
+        if (a.correct) out[a.level].correct += 1;
+      }
+      return out;
+    };
+    const players: { token: string; record: PlayerRecord; id: string }[] = [];
+    this.state.results.forEach((r: FinalResult) => {
+      const p = this.priv.get(r.id);
+      const attempts = p?.attempts ?? [];
+      const token = randomBytes(18).toString("base64url");
+      if (p) p.reviewToken = undefined;
+      players.push({
+        id: r.id, token,
+        record: {
+          name: r.name, color: r.color, rank: r.rank, step: r.step, living: r.living, treasure: r.treasure, total: r.total,
+          hungry: r.hungry, levels: levels(attempts), attempts,
+        },
+      });
+    });
+    const endedAt = Date.now();
+    const match = {
+      id: randomUUID(),
+      code: this.state.code,
+      themeId: this.state.themeId,
+      themeName: this.state.themeName,
+      startedAt: this.startedAt,
+      endedAt,
+      expiresAt: endedAt + KEEP_MS,
+      playerCount: players.length,
+      top: players.slice(0, 3).map((x) => ({ name: x.record.name, rank: x.record.rank, total: x.record.total })),
+    };
+    const round = this.state.round;
+    try {
+      const store = await resultsStore();
+      await store.saveMatch(match, players);
+    } catch (e) {
+      console.error("Saving the match results failed:", e);
+      return;
+    }
+    // A new match may have started meanwhile (the host was quick): don't mix up the links.
+    if (this.state.round !== round) return;
+    for (const x of players) {
+      // The player may have reconnected under a new id: find them by their result line.
+      const id = this.state.results.find((r: FinalResult) => r.name === x.record.name)?.id ?? x.id;
+      const info = this.priv.get(id);
+      if (!info) continue;
+      info.reviewToken = x.token;
+      const client = this.clients.getById(id);
+      if (client) this.sendReview(client);
+    }
+  }
+
+  private sendReview(client: Client) {
+    const token = this.priv.get(client.sessionId)?.reviewToken;
+    if (token && this.state.phase === "ceremony") client.send("review", { token });
   }
 
   /** Back to the lobby with the same players, for another match. */
@@ -665,7 +752,17 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     }
 
     const done = player.progress.get(location.id) ?? 0;
+    const given = question.kind === "choice" ? (p.open.choices?.[msg.choice!] ?? "") : String(msg?.text ?? "").trim().slice(0, 80);
+    const shown = p.open.choices;
     p.open = null;
+    p.attempts.push({
+      n: p.attempts.length + 1, questionId: question.id, locationLabel: location.label, locationType: location.type,
+      level: LEVELS[done] as Level, kind: question.kind, text: question.text, choices: shown, given, correct,
+      reward: correct ? this.rewardText(location, done) : "",
+      // For multiple choice the first listed option is the right one (that's how the bank stores it).
+      correctAnswer: question.kind === "choice" && question.choices ? question.choices[0] : question.answer,
+      explanation: question.explanation, atSeconds: this.secondsIn(),
+    });
     let result: ResultMsg;
     if (correct) {
       const reward = this.rewardText(location, done);

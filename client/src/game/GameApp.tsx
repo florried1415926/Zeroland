@@ -8,6 +8,7 @@ import { SERVER_URL } from "../net";
 import { WorldScene, type OtherPlayer } from "./WorldScene";
 import QuestionModal from "./QuestionModal";
 import { cheerFor, factFor, joinNames } from "./cheer";
+import { rememberReview, reviewUrl, savedReviews } from "../results/reviewLinks";
 import "./GameApp.css";
 
 /** Matches LEFT_BEHIND_CODE on the server: still on the results when the host started the next match. */
@@ -190,6 +191,8 @@ export default function GameApp() {
   const [waiting, setWaiting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [checkpoint, setCheckpoint] = useState<CheckpointMsg | null>(null);
+  /** The private link to this player's saved answers for the match that just ended */
+  const [reviewToken, setReviewToken] = useState<string | null>(null);
 
   const hostRef = useRef<HTMLDivElement>(null);
   const roomRef = useRef<Room | null>(null);
@@ -262,6 +265,7 @@ export default function GameApp() {
       const v = readView(room);
       setView(v);
       sceneRef.current?.refreshBanner();
+      if (v.phase !== "ceremony") setReviewToken(null);
       if (v.phase === "ceremony") {
         questionOpen.current = false;
         setQuestion(null);
@@ -300,6 +304,12 @@ export default function GameApp() {
       showToast(m.message);
     });
     room.onMessage("position", (p: PositionMsg) => sceneRef.current?.setPlayerPosition(p.x, p.y));
+    room.onMessage("review", (m: { token: string }) => {
+      setReviewToken(m.token);
+      const st = room.state as any;
+      const me = st?.players?.get?.(room.sessionId);
+      rememberReview({ token: m.token, name: me?.name ?? "", themeName: st?.themeName ?? "", code: st?.code ?? "", savedAt: Date.now() });
+    });
     room.onMessage("cancelled", (m: CancelledMsg) => {
       questionOpen.current = false;
       setQuestion(null);
@@ -447,6 +457,10 @@ export default function GameApp() {
     const room = roomRef.current;
     roomRef.current = null;
     room?.leave();
+    // Stop the map too, or it keeps drawing over the start screen.
+    gameRef.current?.destroy(true);
+    gameRef.current = null;
+    sceneRef.current = null;
     setView(null);
     setScreen("home");
   }
@@ -531,6 +545,7 @@ export default function GameApp() {
 
           {busy && <p className="start-note">{savedSession() ? "Rejoining your match…" : "Connecting…"}</p>}
           {error && <p className="start-error">{error}</p>}
+          <RecentReviews />
           <p className="version">Version {__BUILD_ID__}</p>
         </div>
       </div>
@@ -695,6 +710,7 @@ export default function GameApp() {
           onSkip={() => roomRef.current?.send("skip")}
           onAgain={() => roomRef.current?.send("again")}
           onLeave={leaveRoom}
+          reviewToken={reviewToken}
         />
       )}
     </div>
@@ -729,7 +745,7 @@ const STAGE_TITLE: Record<string, string> = { third: "Third place", second: "Sec
 const STEP_OF: Record<string, number> = { third: 3, second: 2, first: 1 };
 
 /** The winner ceremony: podium reveals, confetti, then banners for the top three and each player's own result. */
-function Ceremony(props: { view: View; myId: string; onSkip(): void; onAgain(): void; onLeave(): void }) {
+function Ceremony(props: { view: View; myId: string; onSkip(): void; onAgain(): void; onLeave(): void; reviewToken: string | null }) {
   const { view, myId } = props;
   const stage = view.ceremonyStage;
   const isHost = view.hostId === myId;
@@ -763,7 +779,7 @@ function Ceremony(props: { view: View; myId: string; onSkip(): void; onAgain(): 
       {stage === "results" && <PodiumBanners view={view} />}
 
       {stage === "results" && mine && (
-        <MyResult view={view} mine={mine} onAgain={props.onAgain} onLeave={props.onLeave} />
+        <MyResult view={view} mine={mine} onAgain={props.onAgain} onLeave={props.onLeave} reviewToken={props.reviewToken} />
       )}
 
       {isHost && stage !== "results" && (
@@ -772,6 +788,29 @@ function Ceremony(props: { view: View; myId: string; onSkip(): void; onAgain(): 
         </button>
       )}
     </>
+  );
+}
+
+/** The student's own recent results on this computer (kept 30 days). */
+function RecentReviews() {
+  const [list] = useState(() => savedReviews().slice(0, 3));
+  if (list.length === 0) return null;
+  return (
+    <div className="start-reviews">
+      <div className="start-section-title">Your recent results</div>
+      <ul>
+        {list.map((r) => (
+          <li key={r.token}>
+            <a href={reviewUrl(r.token)} target="_blank" rel="noopener">
+              📖 {r.themeName || "Zeroland"} · room {r.code}
+            </a>
+            <small>
+              {r.name} · {new Date(r.savedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+            </small>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -807,7 +846,7 @@ function PodiumBanners({ view }: { view: View }) {
 }
 
 /** The player's own place at the bottom, with an encouraging sentence and a fact about their game. */
-function MyResult(props: { view: View; mine: FinalRow; onAgain(): void; onLeave(): void }) {
+function MyResult(props: { view: View; mine: FinalRow; onAgain(): void; onLeave(): void; reviewToken: string | null }) {
   const { view, mine } = props;
   const style = BANNER[mine.step] ?? "other";
   return (
@@ -830,6 +869,13 @@ function MyResult(props: { view: View; mine: FinalRow; onAgain(): void; onLeave(
         </div>
         <div className="my-cheer">{cheerFor(mine, view.results, view.themeName)}</div>
         <div className="my-fact">{factFor(mine)}</div>
+        {props.reviewToken ? (
+          <a className="my-review" href={reviewUrl(props.reviewToken)} target="_blank" rel="noopener">
+            📖 Review my answers
+          </a>
+        ) : (
+          <span className="my-review my-review-wait">Saving your answers…</span>
+        )}
       </div>
       <div className="my-buttons">
         <button className="my-again" onClick={props.onAgain}>

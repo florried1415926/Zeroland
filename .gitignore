@@ -6,3 +6,7 @@ dist/
 .DS_Store
 package-lock.json
 __pycache__/
+
+# Firebase key: never commit it (Render keeps it as a Secret File)
+firebase-service-account.json
+*service-account*.json

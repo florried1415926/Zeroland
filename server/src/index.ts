@@ -5,6 +5,7 @@ import { defineServer, defineRoom } from "colyseus";
 import { ConnectionTestRoom } from "./rooms/ConnectionTestRoom.js";
 import { MatchRoom } from "./rooms/MatchRoom.js";
 import { ROOT } from "./content.js";
+import { registerApi, startCleanup } from "./api.js";
 
 // The built web page (client/dist) is served by this same server in production.
 const clientDist = path.join(ROOT, "client/dist");
@@ -16,6 +17,9 @@ const server = defineServer({
     match: defineRoom(MatchRoom),
   },
   express: (app) => {
+    // Saved results: the teacher page and each student's review.
+    registerApi(app);
+
     // Render checks this to know the server is alive.
     app.get("/healthz", (_req, res) => {
       res.json({ ok: true, time: Date.now() });
@@ -23,8 +27,8 @@ const server = defineServer({
 
     if (existsSync(clientDist)) {
       app.use(express.static(clientDist));
-      // Page addresses such as /test are handled by the page itself.
-      app.get(["/test", "/test/"], (_req, res) => {
+      // Page addresses such as /test, /teacher and /review/<link> are handled by the page itself.
+      app.get(["/test", "/test/", "/teacher", "/teacher/", "/review/:token"], (_req, res) => {
         res.sendFile(path.join(clientDist, "index.html"));
       });
     } else {
@@ -37,4 +41,5 @@ const server = defineServer({
 
 server.listen(port).then(() => {
   console.log(`Zeroland server listening on port ${port}`);
+  startCleanup();
 });
