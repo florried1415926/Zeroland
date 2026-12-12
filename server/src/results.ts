@@ -1,10 +1,9 @@
-// Saved match results: one record per match for the teacher, and one per student for their own review.
-// Stored in Firestore when the server has Firebase credentials; otherwise kept in memory (local testing),
-// which is lost when the server restarts.
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+// Saved data: teachers, their class codes, match results (one record per match for the teacher, and one per
+// student for their own review). Stored in Firestore when the server has a Firebase key; otherwise kept in
+// memory (local testing), which is lost when the server restarts.
+import { randomInt } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
-import { ROOT } from "./content.js";
+import { adminApp } from "./firebase.js";
 
 /** How long results are kept. */
 export const KEEP_DAYS = 30;
@@ -68,7 +67,41 @@ export interface MatchRecord {
   playerCount: number;
   /** A short ranking for the match list */
   top: { name: string; rank: number; total: number }[];
+  /**
+   * The teacher whose class code the room used; "" = no class code (no teacher sees it).
+   * Missing = saved before teacher accounts existed (the first teacher to give the old password takes these).
+   */
+  teacherUid?: string;
+  classCode?: string;
+  /** The class's name when the match was played */
+  className?: string;
 }
+
+export interface Teacher {
+  uid: string;
+  email: string;
+  name: string;
+  createdAt: number;
+}
+
+export interface ClassCode {
+  /** 8 characters without the dash, e.g. K7P2QX9M (shown as K7P2-QX9M) */
+  code: string;
+  name: string;
+  teacherUid: string;
+  createdAt: number;
+}
+
+/** Letters and digits that can't be mixed up (no I, L, O, 0, 1). */
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export const CLASS_CODE_LENGTH = 8;
+export const newClassCode = () => Array.from({ length: CLASS_CODE_LENGTH }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join("");
+/** "k7p2-qx9m " → "K7P2QX9M"; null when it can't be a class code. */
+export function normalizeClassCode(input: unknown): string | null {
+  const s = String(input ?? "").toUpperCase().replace(/[\s-]/g, "");
+  return s.length === CLASS_CODE_LENGTH && [...s].every((c) => CODE_CHARS.includes(c)) ? s : null;
+}
+export const showClassCode = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
 
 export interface StoredReview extends PlayerRecord {
   matchId: string;
@@ -79,12 +112,22 @@ export interface ResultsStore {
   /** "firestore" or "memory" */
   readonly kind: string;
   saveMatch(match: MatchRecord, players: { token: string; record: PlayerRecord }[]): Promise<void>;
-  listMatches(): Promise<MatchRecord[]>;
+  /** A teacher's matches, newest first */
+  listMatches(teacherUid: string): Promise<MatchRecord[]>;
   getMatch(id: string): Promise<{ match: MatchRecord; players: PlayerRecord[] } | null>;
   getReview(token: string): Promise<{ match: MatchRecord; player: PlayerRecord } | null>;
   deleteMatch(id: string): Promise<void>;
   /** Removes results older than KEEP_DAYS; returns how many matches went. */
   deleteExpired(now: number): Promise<number>;
+
+  saveTeacher(t: Teacher): Promise<void>;
+  listClasses(teacherUid: string): Promise<ClassCode[]>;
+  getClass(code: string): Promise<ClassCode | null>;
+  saveClass(c: ClassCode): Promise<void>;
+  deleteClass(code: string): Promise<void>;
+  /** Matches saved before teacher accounts existed (no owner yet) */
+  unownedMatches(): Promise<MatchRecord[]>;
+  setMatchOwner(id: string, teacherUid: string): Promise<void>;
 }
 
 const byRank = (a: PlayerRecord, b: PlayerRecord) => a.rank - b.rank || a.name.localeCompare(b.name);
@@ -99,9 +142,9 @@ export class MemoryResultsStore implements ResultsStore {
     this.matches.set(match.id, match);
     for (const { token, record } of players) this.reviews.set(token, { ...record, matchId: match.id, expiresAt: match.expiresAt });
   }
-  async listMatches() {
+  async listMatches(teacherUid: string) {
     const now = Date.now();
-    return [...this.matches.values()].filter((m) => m.expiresAt > now).sort((a, b) => b.endedAt - a.endedAt);
+    return [...this.matches.values()].filter((m) => m.teacherUid === teacherUid && m.expiresAt > now).sort((a, b) => b.endedAt - a.endedAt);
   }
   async getMatch(id: string) {
     const match = this.matches.get(id);
@@ -124,6 +167,32 @@ export class MemoryResultsStore implements ResultsStore {
     for (const m of old) await this.deleteMatch(m.id);
     return old.length;
   }
+
+  private teachers = new Map<string, Teacher>();
+  private classes = new Map<string, ClassCode>();
+  async saveTeacher(t: Teacher) {
+    this.teachers.set(t.uid, { ...t, createdAt: this.teachers.get(t.uid)?.createdAt ?? t.createdAt });
+  }
+  async listClasses(teacherUid: string) {
+    return [...this.classes.values()].filter((c) => c.teacherUid === teacherUid).sort((a, b) => a.createdAt - b.createdAt);
+  }
+  async getClass(code: string) {
+    return this.classes.get(code) ?? null;
+  }
+  async saveClass(c: ClassCode) {
+    this.classes.set(c.code, c);
+  }
+  async deleteClass(code: string) {
+    this.classes.delete(code);
+  }
+  async unownedMatches() {
+    const now = Date.now();
+    return [...this.matches.values()].filter((m) => m.teacherUid === undefined && m.expiresAt > now);
+  }
+  async setMatchOwner(id: string, teacherUid: string) {
+    const m = this.matches.get(id);
+    if (m) m.teacherUid = teacherUid;
+  }
 }
 
 /**
@@ -144,10 +213,14 @@ export class FirestoreResultsStore implements ResultsStore {
     }
     await batch.commit();
   }
-  async listMatches() {
-    const snap = await this.db.collection("matches").orderBy("endedAt", "desc").limit(300).get();
+  async listMatches(teacherUid: string) {
+    // One filter only, so Firestore needs no extra index; sorted here.
+    const snap = await this.db.collection("matches").where("teacherUid", "==", teacherUid).limit(1000).get();
     const now = Date.now();
-    return snap.docs.map((d) => d.data() as MatchRecord).filter((m) => m.expiresAt > now);
+    return snap.docs
+      .map((d) => d.data() as MatchRecord)
+      .filter((m) => m.expiresAt > now)
+      .sort((a, b) => b.endedAt - a.endedAt);
   }
   async getMatch(id: string) {
     const doc = await this.db.collection("matches").doc(id).get();
@@ -182,6 +255,35 @@ export class FirestoreResultsStore implements ResultsStore {
     await batch.commit();
     return matches.size;
   }
+
+  async saveTeacher(t: Teacher) {
+    const ref = this.db.collection("teachers").doc(t.uid);
+    const old = await ref.get();
+    await ref.set(clean({ ...t, createdAt: (old.data() as Teacher | undefined)?.createdAt ?? t.createdAt }));
+  }
+  async listClasses(teacherUid: string) {
+    const snap = await this.db.collection("classes").where("teacherUid", "==", teacherUid).get();
+    return snap.docs.map((d) => d.data() as ClassCode).sort((a, b) => a.createdAt - b.createdAt);
+  }
+  async getClass(code: string) {
+    const doc = await this.db.collection("classes").doc(code).get();
+    return (doc.data() as ClassCode | undefined) ?? null;
+  }
+  async saveClass(c: ClassCode) {
+    await this.db.collection("classes").doc(c.code).set(clean(c));
+  }
+  async deleteClass(code: string) {
+    await this.db.collection("classes").doc(code).delete();
+  }
+  async unownedMatches() {
+    // Earlier matches have no teacherUid field at all, which Firestore can't filter on: read them all (few).
+    const snap = await this.db.collection("matches").limit(1000).get();
+    const now = Date.now();
+    return snap.docs.map((d) => d.data() as MatchRecord).filter((m) => m.teacherUid === undefined && m.expiresAt > now);
+  }
+  async setMatchOwner(id: string, teacherUid: string) {
+    await this.db.collection("matches").doc(id).update({ teacherUid });
+  }
 }
 
 /** Firestore refuses `undefined` values: leave those fields out. */
@@ -189,45 +291,26 @@ function clean<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));
 }
 
-/** Where the Firebase key can come from: an environment variable holding the JSON, or a file (Render "Secret File"). */
-function readServiceAccount(): Record<string, string> | null {
-  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-  if (raw?.trim()) return JSON.parse(raw);
-  const files = [
-    process.env.GOOGLE_APPLICATION_CREDENTIALS,
-    "/etc/secrets/firebase-service-account.json",
-    path.join(ROOT, "firebase-service-account.json"),
-  ].filter(Boolean) as string[];
-  for (const f of files) if (existsSync(f)) return JSON.parse(readFileSync(f, "utf8"));
-  return null;
-}
-
-let store: ResultsStore | null = null;
+let store: Promise<ResultsStore> | null = null;
 
 /** The results store for this server: Firestore if a Firebase key is set up, otherwise memory. */
-export async function resultsStore(): Promise<ResultsStore> {
-  if (store) return store;
-  let account: Record<string, string> | null = null;
-  try {
-    account = readServiceAccount();
-  } catch (e) {
-    console.error("The Firebase key could not be read; results are kept in memory only.", e);
-  }
-  if (account && process.env.ZEROLAND_TEST !== "1") {
-    const { initializeApp, cert } = await import("firebase-admin/app");
-    const { getFirestore } = await import("firebase-admin/firestore");
-    const app = initializeApp({ credential: cert(account as any) });
-    store = new FirestoreResultsStore(getFirestore(app));
-    console.log(`Match results are saved in Firestore (project ${account.project_id}).`);
-  } else {
-    store = new MemoryResultsStore();
-    console.log("No Firebase key found: match results are kept in memory only and are lost when the server restarts.");
-  }
+export function resultsStore(): Promise<ResultsStore> {
+  store ??= (async () => {
+    const app = await adminApp();
+    if (app) {
+      const { getFirestore } = await import("firebase-admin/firestore");
+      console.log(`Results and teachers are saved in Firestore (project ${app.options.projectId ?? "?"}).`);
+      return new FirestoreResultsStore(getFirestore(app));
+    }
+    console.log("No Firebase key found: results and teachers are kept in memory only and are lost when the server restarts.");
+    return new MemoryResultsStore();
+  })();
   return store;
 }
 
 /** For tests: start each run with an empty memory store. */
 export function useMemoryStoreForTests() {
-  store = new MemoryResultsStore();
-  return store;
+  const s = new MemoryResultsStore();
+  store = Promise.resolve(s);
+  return s;
 }

@@ -94,6 +94,8 @@ interface View {
   code: string;
   themeId: string;
   themeName: string;
+  /** The class this room's results go to; "" = none */
+  className: string;
   phase: string;
   hostId: string;
   remainingMs: number;
@@ -148,6 +150,7 @@ function readView(room: Room): View {
     code: s.code,
     themeId: s.themeId,
     themeName: s.themeName,
+    className: s.className ?? "",
     phase: s.phase,
     hostId: s.hostId,
     remainingMs: s.remainingMs,
@@ -183,6 +186,14 @@ export default function GameApp() {
   });
   const [themeId, setThemeId] = useState(THEMES[0].id);
   const [code, setCode] = useState("");
+  /** Optional: the teacher's class code, so the results go to them. Remembered on this computer. */
+  const [classCode, setClassCode] = useState(() => {
+    try {
+      return localStorage.getItem("zeroland-class-code") ?? "";
+    } catch {
+      return "";
+    }
+  });
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
   const [question, setQuestion] = useState<QuestionMsg | null>(null);
@@ -237,9 +248,16 @@ export default function GameApp() {
         : {};
       room =
         how === "create"
-          ? await client.create("match", { name: trimmed, themeId, ...fast })
+          ? await client.create("match", { name: trimmed, themeId, classCode: classCode.trim(), ...fast })
           : await client.joinById(roomCode, { name: trimmed });
       roomRef.current = room;
+      if (how === "create") {
+        try {
+          localStorage.setItem("zeroland-class-code", classCode.trim());
+        } catch {
+          // Storage blocked: they type it again next time
+        }
+      }
       wireRoom(room);
       await firstStateWithMe(room);
       saveSession(room);
@@ -249,7 +267,9 @@ export default function GameApp() {
       room?.leave();
       roomRef.current = null;
       const msg = String((e as Error)?.message ?? "");
-      if (how === "join" && /not found|invalid|no rooms|disposed/i.test(msg)) setError(`There's no room with the code ${roomCode}. Check the code with the person who made it. (If the game server restarted, older rooms are gone: make a new one.)`);
+      const classProblem = /CLASS_CODE: (.*)/.exec(msg)?.[1];
+      if (how === "create" && classProblem) setError(classProblem);
+      else if (how === "join" && /not found|invalid|no rooms|disposed/i.test(msg)) setError(`There's no room with the code ${roomCode}. Check the code with the person who made it. (If the game server restarted, older rooms are gone: make a new one.)`);
       else if (how === "join" && /locked|started|full/i.test(msg))
         setError("That match has already started. Players who were in it can get back in by typing exactly the same name they used.");
       else setError("Couldn't reach the game server. It may be waking up or restarting: try again in a minute.");
@@ -524,6 +544,19 @@ export default function GameApp() {
                 </button>
               ))}
             </div>
+            <label className="class-code-label" htmlFor="class-code">
+              Class code <span>(optional, from your teacher)</span>
+            </label>
+            <input
+              id="class-code"
+              className="start-input class-code-input"
+              value={classCode}
+              maxLength={12}
+              placeholder="e.g. K7P2-QX9M"
+              autoCapitalize="characters"
+              spellCheck={false}
+              onChange={(e) => setClassCode(e.target.value.toUpperCase().replace(/[^A-Z0-9 -]/g, ""))}
+            />
             <button className="primary start-button" disabled={busy || !name.trim()} onClick={() => enter("create")}>
               Create a room
             </button>
@@ -570,6 +603,11 @@ export default function GameApp() {
       <div className="start" key="start">
         <div className="start-card lobby-card">
           <div className="lobby-world">{view.themeName}</div>
+          {view.className ? (
+            <div className="lobby-class">Class: {view.className}</div>
+          ) : (
+            isHost && <div className="lobby-class lobby-class-none">No class code: results won't go to a teacher.</div>
+          )}
           <div className="lobby-code-label">Room code</div>
           <div className="lobby-code" aria-label={`Room code ${view.code.split("").join(" ")}`}>
             {view.code}

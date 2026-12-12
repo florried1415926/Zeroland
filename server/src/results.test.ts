@@ -1,5 +1,6 @@
-// Saved results: every attempt logged, the match saved, each student's private review link, the teacher API,
-// deleting and the 30-day limit. Uses the in-memory store (no Firebase needed).
+// Saved results: every attempt logged, the match saved under the class code's teacher, each student's private
+// review link, teacher sign-in and class codes, each teacher seeing only their own classes, moving the earlier
+// matches, deleting and the 30-day limit. Uses the in-memory store and test sign-ins (no Firebase needed).
 // Run from server/: npx tsx src/results.test.ts
 process.env.ZEROLAND_TEST = "1";
 process.env.TEACHER_PASSWORD = "class-secret";
@@ -47,14 +48,44 @@ async function answer(room: Room, locationId: string, right: boolean) {
   room.send("answer", q.kind === "choice" ? { choice: q.choices!.indexOf(right ? b.choices![0] : wrongChoice!) } : { text: right ? b.answer : "7" });
   return next<ResultMsg>(room, "result");
 }
-const api = (path: string, password?: string, method = "GET") =>
-  fetch(URL + path, { method, headers: password === undefined ? {} : { "x-teacher-password": password } });
+/** `who` = a teacher's email (test sign-in); none = signed out */
+const api = (path: string, who?: string, method = "GET", body?: unknown) =>
+  fetch(URL + path, {
+    method,
+    headers: { ...(who ? { authorization: `Bearer test:${who}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+const DENG = "deng@school.org";
+const OTHER = "other@school.org";
+
+// A teacher signs in and makes two class codes
+assert.equal((await api("/api/teacher/me")).status, 401, "signed out");
+const meInfo: any = await (await api("/api/teacher/me", DENG)).json();
+assert.equal(meInfo.email, DENG);
+const p2: any = await (await api("/api/teacher/classes", DENG, "POST", { name: "Period 2" })).json();
+const p5: any = await (await api("/api/teacher/classes", DENG, "POST", { name: "Period 5" })).json();
+assert.match(p2.class.shown, /^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+assert.notEqual(p2.class.code, p5.class.code);
+assert.equal((await api("/api/teacher/classes", DENG, "POST", { name: "  " })).status, 400, "a class needs a name");
+const classes: any = await (await api("/api/teacher/classes", DENG)).json();
+assert.deepEqual(classes.classes.map((c: any) => c.name), ["Period 2", "Period 5"]);
+assert.deepEqual(((await (await api("/api/teacher/classes", OTHER)).json()) as any).classes, [], "another teacher sees none of them");
+// Renaming: only your own
+assert.equal((await api(`/api/teacher/classes/${p5.class.code}`, OTHER, "PATCH", { name: "Mine now" })).status, 404);
+assert.equal((await api(`/api/teacher/classes/${p5.class.code}`, DENG, "PATCH", { name: "Period 5 (Trig)" })).status, 200);
+
+// A room with a wrong class code can't be created; the message says why
+await assert.rejects(new Client(URL).create("match", { name: "X", classCode: "ABCD-EFGH" }), /no class with the code ABCD-EFGH/);
 
 const testSettings = {
   matchSeconds: 20, warningSeconds: 6, teleportSeconds: 9, checkpointSeconds: [], shelterCheckSeconds: 999,
   ceremonyGatherSeconds: 1, ceremonyRevealSeconds: 1,
 };
-const maya = await new Client(URL).create("match", { name: "Maya", testSettings, testSpawn: near("loc-60") });
+// Typed in lower case with spaces: still the Period 2 code
+const typed = ` ${p2.class.shown.toLowerCase().replace("-", " - ")} `;
+const maya = await new Client(URL).create("match", { name: "Maya", classCode: typed, testSettings, testSpawn: near("loc-60") });
+for (let i = 0; i < 20 && !(maya.state as any).className; i++) await sleep(50);
+assert.equal((maya.state as any).className, "Period 2", "the lobby shows the class");
 const leo = await new Client(URL).joinById(maya.roomId, { name: "Leo", testSpawn: near("loc-30") });
 const kai = await new Client(URL).joinById(maya.roomId, { name: "Kai", testSpawn: near("loc-120") });
 const tokens = new Map<string, string>();
@@ -101,16 +132,19 @@ assert.deepEqual(kaiReview.player.levels.fundamental, { attempted: 0, correct: 0
 
 assert.equal((await api("/api/review/not-a-real-link-0123456789")).status, 404);
 
-// Teacher: password needed
+// Teacher: signed in, and only their own classes
 assert.equal((await api("/api/teacher/matches")).status, 401);
-assert.equal((await api("/api/teacher/matches", "nope")).status, 401);
-const list: any = await (await api("/api/teacher/matches", "class-secret")).json();
+assert.deepEqual(((await (await api("/api/teacher/matches", OTHER)).json()) as any).matches, []);
+const list: any = await (await api("/api/teacher/matches", DENG)).json();
 assert.equal(list.storage, "memory");
 assert.equal(list.matches.length, 1);
 const m = list.matches[0];
+assert.deepEqual([m.classCode, m.className], [p2.class.code, "Period 2"]);
+assert.equal((await api(`/api/teacher/matches/${m.id}`, OTHER)).status, 404, "another teacher can't open it");
+assert.equal((await api(`/api/teacher/matches/${m.id}`, OTHER, "DELETE")).status, 404, "or delete it");
 assert.equal(m.code, maya.state.code);
 assert.deepEqual(m.top.map((t: any) => t.name), ["Maya", "Leo", "Kai"]);
-const detail: any = await (await api(`/api/teacher/matches/${m.id}`, "class-secret")).json();
+const detail: any = await (await api(`/api/teacher/matches/${m.id}`, DENG)).json();
 assert.deepEqual(detail.players.map((p: any) => [p.name, p.rank, p.total]), [["Maya", 1, 19], ["Kai", 2, 10], ["Leo", 2, 10]]);
 assert.equal(detail.players[0].attempts.length, 3);
 
@@ -122,7 +156,7 @@ tokens.clear();
 maya.send("start");
 await sleep(400);
 for (let i = 0; i < 150 && tokens.size < 3; i++) await sleep(100);
-const list2: any = await (await api("/api/teacher/matches", "class-secret")).json();
+const list2: any = await (await api("/api/teacher/matches", DENG)).json();
 assert.equal(list2.matches.length, 2);
 assert.ok(list2.matches[0].endedAt >= list2.matches[1].endedAt, "newest first");
 const leo2: any = await (await api(`/api/review/${tokens.get("Leo")}`)).json();
@@ -130,19 +164,49 @@ assert.deepEqual(leo2.player.attempts, [], "a new match starts a fresh log");
 assert.equal(leo2.player.total, 10);
 
 // Delete a match: its reviews go too
-assert.equal((await api(`/api/teacher/matches/${m.id}`, "class-secret", "DELETE")).status, 200);
+assert.equal((await api(`/api/teacher/matches/${m.id}`, DENG, "DELETE")).status, 200);
 assert.equal((await api(`/api/review/${tokens.get("Leo")}`)).status, 200);
-assert.equal((await api(`/api/teacher/matches/${m.id}`, "class-secret")).status, 404);
+assert.equal((await api(`/api/teacher/matches/${m.id}`, DENG)).status, 404);
 assert.equal((await api(`/api/review/${tokens.get("Maya")}`)).status, 200, "the other match is untouched");
 
 // Older than 30 days: gone
 assert.equal(await store.deleteExpired(Date.now() + KEEP_MS + 1000), 1);
-assert.equal(((await (await api("/api/teacher/matches", "class-secret")).json()) as any).matches.length, 0);
+assert.equal(((await (await api("/api/teacher/matches", DENG)).json()) as any).matches.length, 0);
 assert.equal((await api(`/api/review/${tokens.get("Leo")}`)).status, 404);
 
+// A room without a class code: saved (students get their links) but no teacher sees it
+const solo = await new Client(URL).create("match", { name: "Solo", testSettings });
+let soloToken = "";
+solo.onMessage("review", (msg: { token: string }) => (soloToken = msg.token));
+solo.send("start");
+for (let i = 0; i < 200 && !soloToken; i++) await sleep(100);
+assert.ok(soloToken, "the student still gets a review link");
+assert.equal((await api(`/api/review/${soloToken}`)).status, 200);
+assert.equal(((await (await api("/api/teacher/matches", DENG)).json()) as any).matches.length, 0);
+void solo.leave();
+
+// Matches saved before teacher accounts: moved once, with the earlier teacher password
+const legacyEnd = Date.now();
+await store.saveMatch(
+  { id: "11111111-2222-4333-8444-555555555555", code: "OLDXX", themeId: "unit-circle", themeName: "Unit Circle World", startedAt: legacyEnd - 420000,
+    endedAt: legacyEnd, expiresAt: legacyEnd + KEEP_MS, playerCount: 0, top: [] },
+  [],
+);
+assert.equal(((await (await api("/api/teacher/me", DENG)).json()) as any).unownedMatches, 1);
+assert.equal((await api("/api/teacher/claim", DENG, "POST", { password: "nope" })).status, 401);
+const moved: any = await (await api("/api/teacher/claim", DENG, "POST", { password: "class-secret" })).json();
+assert.equal(moved.moved, 1);
+assert.deepEqual(((await (await api("/api/teacher/matches", DENG)).json()) as any).matches.map((x: any) => x.code), ["OLDXX"]);
+assert.equal(((await (await api("/api/teacher/me", OTHER)).json()) as any).unownedMatches, 0, "nothing left to move");
+
+// Deleting a class code: rooms can't use it any more
+assert.equal((await api(`/api/teacher/classes/${p2.class.code}`, OTHER, "DELETE")).status, 404);
+assert.equal((await api(`/api/teacher/classes/${p2.class.code}`, DENG, "DELETE")).status, 200);
+await assert.rejects(new Client(URL).create("match", { name: "Y", classCode: p2.class.shown }), /no class with the code/);
+
 // Too many wrong passwords: a pause
-for (let i = 0; i < 10; i++) await api("/api/teacher/matches", "wrong");
-assert.equal((await api("/api/teacher/matches", "class-secret")).status, 429);
+for (let i = 0; i < 10; i++) await api("/api/teacher/claim", OTHER, "POST", { password: "wrong" });
+assert.equal((await api("/api/teacher/claim", OTHER, "POST", { password: "class-secret" })).status, 429);
 
 console.log("results tests passed");
 for (const r of [maya, leo, kai]) void r.leave();

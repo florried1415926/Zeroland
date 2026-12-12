@@ -6,7 +6,7 @@ import type { AnswerMsg, CancelledMsg, CheckpointMsg, MoveMsg, OpenMsg, Question
 import { checkMathAnswer } from "../answers.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { LEVELS, loadTheme, type Question, type Theme } from "../content.js";
-import { KEEP_MS, resultsStore, type AttemptRecord, type Level, type PlayerRecord } from "../results.js";
+import { KEEP_MS, normalizeClassCode, resultsStore, type AttemptRecord, type Level, type PlayerRecord } from "../results.js";
 import { DEFAULT_SETTINGS, type GameSettings } from "../settings.js";
 
 // One room = one match: a lobby while players join with the room code, then a
@@ -58,6 +58,8 @@ export const MatchState = schema({
   code: t.string(),
   themeId: t.string(),
   themeName: t.string(),
+  /** The class this room's results go to (its teacher sees them); "" = no class code */
+  className: t.string(),
   phase: t.string(), // "lobby" | "playing" | "return" (after the warning) | "ceremony"
   hostId: t.string(),
   remainingMs: t.number(),
@@ -132,6 +134,10 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   private endsAt = 0;
   /** When the current match started (ms) */
   private startedAt = 0;
+  /** The class code's teacher ("" = no class code) */
+  private teacherUid = "";
+  private classCode = "";
+  private classNameText = "";
   private joinCounter = 0;
   private priv = new Map<string, PrivateInfo>();
   /** session id → the held place of a player whose connection dropped */
@@ -141,7 +147,17 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   private stageQueue: string[] = [];
   private stageEndsAt = 0;
 
-  async onCreate(options: { themeId?: string; testMatchSeconds?: number; testSettings?: Partial<GameSettings> }) {
+  async onCreate(options: { themeId?: string; classCode?: string; testMatchSeconds?: number; testSettings?: Partial<GameSettings> }) {
+    // An optional class code from the student creating the room: the results go to that class's teacher.
+    const rawClass = String(options?.classCode ?? "").trim();
+    if (rawClass) {
+      const code = normalizeClassCode(rawClass);
+      const found = code ? await (await resultsStore()).getClass(code) : null;
+      if (!found) throw new Error(`CLASS_CODE: There's no class with the code ${rawClass.toUpperCase()}. Check it with your teacher, or leave it empty.`);
+      this.teacherUid = found.teacherUid;
+      this.classCode = found.code;
+      this.classNameText = found.name;
+    }
     this.theme = loadTheme(options?.themeId ?? "unit-circle");
     // Automated tests may shorten the match; never honoured in normal use.
     if (testMode() && options?.testMatchSeconds) this.settings = { ...this.settings, matchSeconds: options.testMatchSeconds };
@@ -152,6 +168,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.state.code = this.roomId;
     this.state.themeId = this.theme.map.id;
     this.state.themeName = this.theme.map.name;
+    this.state.className = this.classNameText;
     this.state.phase = "lobby";
     this.state.hostId = "";
     this.state.remainingMs = this.settings.matchSeconds * 1000;
@@ -597,6 +614,9 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       expiresAt: endedAt + KEEP_MS,
       playerCount: players.length,
       top: players.slice(0, 3).map((x) => ({ name: x.record.name, rank: x.record.rank, total: x.record.total })),
+      teacherUid: this.teacherUid,
+      classCode: this.classCode,
+      className: this.classNameText,
     };
     const round = this.state.round;
     try {

@@ -650,3 +650,10 @@ kbd {
 }
 a.my-review:hover { background: rgba(255, 255, 255, 0.3); }
 .my-review-wait { opacity: 0.75; font-weight: 600; }
+
+/* Class code on the start screen and in the lobby */
+.class-code-label { display: block; text-align: left; font-weight: 600; font-size: 14px; margin: 12px 0 6px; }
+.class-code-label span { font-weight: 400; color: #5f6368; }
+.class-code-input { margin-bottom: 10px; letter-spacing: 0.08em; }
+.lobby-class { display: inline-block; margin-top: 6px; background: #e8f0fe; color: #1a56c4; font-weight: 700; font-size: 14px; padding: 3px 12px; border-radius: 999px; }
+.lobby-class-none { background: #f1f3f4; color: #5f6368; font-weight: 500; }

@@ -45,6 +45,8 @@ export interface MatchSummary {
   expiresAt: number;
   playerCount: number;
   top: { name: string; rank: number; total: number }[];
+  classCode?: string;
+  className?: string;
 }
 
 export const TYPE_ICON: Record<string, string> = { food: "🥯", water: "💧", shelter: "🏠", treasure: "🪙" };
