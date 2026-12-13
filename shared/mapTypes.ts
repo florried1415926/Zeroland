@@ -46,7 +46,7 @@ export const RESOURCE_TYPES: ResourceType[] = ["food", "water", "shelter", "trea
 export const DEFAULT_TYPE_NAMES: Record<ResourceType, string> = { food: "Food", water: "Water", shelter: "Shelter", treasure: "Treasure" };
 /** Built-in location icons (client/public/icons/<key>.svg) */
 export const ICON_KEYS = [
-  "food", "apple", "pizza", "coffee", "water", "cup", "bottle", "battery",
+  "food", "apple", "pizza", "coffee", "water", "cup", "bottle", "battery", "soup", "keyboard",
   "shelter", "house", "server", "umbrella", "treasure", "gold", "gem", "trophy",
 ];
 /** The name a world uses for a location type ("Gold"), and the same in a sentence ("gold"). */

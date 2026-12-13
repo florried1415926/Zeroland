@@ -1,0 +1,682 @@
+{
+  "themeId": "oops-loops",
+  "questions": [
+    {
+      "id": "L-01",
+      "slot": "loc-0",
+      "level": "fundamental",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 0; i < 4; i++) {\n    System.out.print(i + \" \");\n}",
+      "answer": "0 1 2 3",
+      "explanation": "i starts at 0 and the loop runs while i < 4: 0, 1, 2, 3. At 4 the condition is false and it stops."
+    },
+    {
+      "id": "L-02",
+      "slot": "loc-1",
+      "level": "fundamental",
+      "kind": "text",
+      "text": "How many stars does this print? Type the number.",
+      "code": "for (int i = 1; i <= 5; i++) {\n    System.out.print(\"*\");\n}",
+      "answer": "5",
+      "explanation": "i takes the values 1, 2, 3, 4, 5 (<= includes 5), so the body runs 5 times: *****."
+    },
+    {
+      "id": "L-03",
+      "slot": "loc-2",
+      "level": "fundamental",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int n = 3;\nwhile (n > 0) {\n    System.out.print(n + \" \");\n    n--;\n}",
+      "answer": "3 2 1",
+      "explanation": "n is 3, 2, 1 while n > 0, printing each before n-- makes it smaller. When n is 0 the loop stops."
+    },
+    {
+      "id": "L-04",
+      "slot": "loc-3",
+      "level": "fundamental",
+      "kind": "choice",
+      "text": "In this loop header, which part decides when the loop stops?",
+      "code": "for (int i = 0; i < 10; i++)",
+      "choices": [
+        "i < 10",
+        "int i = 0",
+        "i++",
+        "for"
+      ],
+      "answer": "i < 10",
+      "explanation": "The middle part is the condition. It is checked before every run; when it is false, the loop stops."
+    },
+    {
+      "id": "L-05",
+      "slot": "loc-4",
+      "level": "fundamental",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 2; i <= 10; i += 2) {\n    System.out.print(i + \" \");\n}",
+      "answer": "2 4 6 8 10",
+      "explanation": "i starts at 2 and goes up by 2 each time (i += 2): 2, 4, 6, 8, 10. 12 is not <= 10."
+    },
+    {
+      "id": "L-06",
+      "slot": "loc-5",
+      "level": "fundamental",
+      "kind": "choice",
+      "text": "What does this print?",
+      "code": "int x = 10;\nwhile (x < 5) {\n    System.out.print(x + \" \");\n    x++;\n}",
+      "choices": [
+        "Nothing",
+        "10",
+        "10 11 12 13 14",
+        "It prints 10 forever"
+      ],
+      "answer": "Nothing",
+      "explanation": "A while loop checks its condition first. 10 < 5 is already false, so the body never runs and nothing is printed."
+    },
+    {
+      "id": "L-07",
+      "slot": "loc-6",
+      "level": "fundamental",
+      "kind": "choice",
+      "text": "This while loop prints 1 2 3. Which for loop prints the same?",
+      "code": "int i = 1;\nwhile (i <= 3) {\n    System.out.print(i + \" \");\n    i++;\n}",
+      "choices": [
+        "for (int i = 1; i <= 3; i++)",
+        "for (int i = 1; i < 3; i++)",
+        "for (int i = 0; i <= 3; i++)",
+        "for (int i = 3; i >= 1; i--)"
+      ],
+      "answer": "for (int i = 1; i <= 3; i++)",
+      "explanation": "The three parts of the for header are the same three steps: start at 1 (int i = 1), keep going while i <= 3, and add 1 each time (i++)."
+    },
+    {
+      "id": "L-08",
+      "slot": "loc-7",
+      "level": "fundamental",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "String word = \"LOOP\";\nfor (int i = 0; i < word.length(); i++) {\n    System.out.print(word.charAt(i) + \" \");\n}",
+      "answer": "L O O P",
+      "explanation": "word.length() is 4, so i is 0, 1, 2, 3 and charAt(i) gives each letter: L, O, O, P."
+    },
+    {
+      "id": "L-09",
+      "slot": "loc-8",
+      "level": "fundamental",
+      "kind": "choice",
+      "text": "What does this print?",
+      "code": "int count = 0;\nwhile (count < 3) {\n    count++;\n}\nSystem.out.print(count);",
+      "choices": [
+        "3",
+        "2",
+        "4",
+        "0"
+      ],
+      "answer": "3",
+      "explanation": "count goes 0 → 1 → 2 → 3. Then 3 < 3 is false, the loop stops, and 3 is printed."
+    },
+    {
+      "id": "L-10",
+      "slot": "loc-9",
+      "level": "fundamental",
+      "kind": "choice",
+      "text": "What happens when this runs?",
+      "code": "int i = 0;\nwhile (i < 5) {\n    System.out.print(i);\n}",
+      "choices": [
+        "It prints 0 forever",
+        "It prints 01234",
+        "It prints nothing",
+        "It prints 0 once"
+      ],
+      "answer": "It prints 0 forever",
+      "explanation": "Nothing changes i inside the loop, so i < 5 stays true: an infinite loop printing 0. It needs i++."
+    },
+    {
+      "id": "L-11",
+      "slot": "loc-10",
+      "level": "fundamental",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 5; i > 0; i--) {\n    System.out.print(i + \" \");\n}",
+      "answer": "5 4 3 2 1",
+      "explanation": "i counts down from 5 (i--) while i > 0: 5, 4, 3, 2, 1."
+    },
+    {
+      "id": "L-12",
+      "slot": "loc-11",
+      "level": "fundamental",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int[] nums = {4, 7, 1};\nfor (int i = 0; i < nums.length; i++) {\n    System.out.print(nums[i] + \" \");\n}",
+      "answer": "4 7 1",
+      "explanation": "nums.length is 3, so i is 0, 1, 2 and nums[i] is 4, 7, 1."
+    },
+    {
+      "id": "L-13",
+      "slot": "loc-0",
+      "level": "medium",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int sum = 0;\nfor (int i = 1; i <= 4; i++) {\n    sum += i;\n}\nSystem.out.print(sum);",
+      "answer": "10",
+      "explanation": "sum adds each i: 0 + 1 + 2 + 3 + 4 = 10."
+    },
+    {
+      "id": "L-14",
+      "slot": "loc-1",
+      "level": "medium",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 0; i < 10; i += 3) {\n    System.out.print(i + \" \");\n}",
+      "answer": "0 3 6 9",
+      "explanation": "i goes up by 3: 0, 3, 6, 9. The next value, 12, is not < 10."
+    },
+    {
+      "id": "L-15",
+      "slot": "loc-2",
+      "level": "medium",
+      "kind": "choice",
+      "text": "What does this print?",
+      "code": "int i = 0;\nwhile (i < 5) {\n    i++;\n}\nSystem.out.print(i);",
+      "choices": [
+        "5",
+        "4",
+        "6",
+        "0"
+      ],
+      "answer": "5",
+      "explanation": "The loop stops the first time i < 5 is false, which is when i is 5. i is declared before the loop, so it still exists afterwards."
+    },
+    {
+      "id": "L-16",
+      "slot": "loc-3",
+      "level": "medium",
+      "kind": "choice",
+      "text": "Which loop header prints 1 2 3 4 5 with the body below?",
+      "code": "System.out.print(i + \" \");",
+      "choices": [
+        "for (int i = 1; i <= 5; i++)",
+        "for (int i = 1; i < 5; i++)",
+        "for (int i = 0; i < 5; i++)",
+        "for (int i = 0; i <= 5; i++)"
+      ],
+      "answer": "for (int i = 1; i <= 5; i++)",
+      "explanation": "It must start at 1 and include 5, so <= 5. Using < 5 stops at 4 (off by one); starting at 0 prints a 0 first."
+    },
+    {
+      "id": "L-17",
+      "slot": "loc-4",
+      "level": "medium",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 1; i <= 6; i++) {\n    if (i % 2 == 0) {\n        System.out.print(\"E \");\n    } else {\n        System.out.print(i + \" \");\n    }\n}",
+      "answer": "1 E 3 E 5 E",
+      "explanation": "i % 2 == 0 is true for even numbers, which print E. The odd numbers go to the else and print themselves."
+    },
+    {
+      "id": "L-18",
+      "slot": "loc-5",
+      "level": "medium",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 1; i <= 5; i++) {\n    if (i != 3) {\n        System.out.print(i + \" \");\n    }\n}",
+      "answer": "1 2 4 5",
+      "explanation": "i != 3 means \"i is not 3\". Every i prints except 3."
+    },
+    {
+      "id": "L-19",
+      "slot": "loc-6",
+      "level": "medium",
+      "kind": "choice",
+      "text": "What does this print?",
+      "code": "int product = 1;\nfor (int i = 1; i <= 4; i++) {\n    product *= i;\n}\nSystem.out.print(product);",
+      "choices": [
+        "24",
+        "10",
+        "12",
+        "120"
+      ],
+      "answer": "24",
+      "explanation": "product multiplies by each i: 1 × 1 × 2 × 3 × 4 = 24."
+    },
+    {
+      "id": "L-20",
+      "slot": "loc-7",
+      "level": "medium",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int[] a = {3, 5, 2, 6};\nint total = 0;\nfor (int i = 0; i < a.length; i++) {\n    total += a[i];\n}\nSystem.out.print(total);",
+      "answer": "16",
+      "explanation": "The loop adds every element: 3 + 5 + 2 + 6 = 16."
+    },
+    {
+      "id": "L-21",
+      "slot": "loc-8",
+      "level": "medium",
+      "kind": "choice",
+      "text": "What does this print?",
+      "code": "int n = 50;\nint steps = 0;\nwhile (n > 1) {\n    n = n / 2;\n    steps++;\n}\nSystem.out.print(steps);",
+      "choices": [
+        "5",
+        "6",
+        "4",
+        "25"
+      ],
+      "answer": "5",
+      "explanation": "Integer division: 50 → 25 → 12 → 6 → 3 → 1. That's 5 steps; then 1 > 1 is false."
+    },
+    {
+      "id": "L-22",
+      "slot": "loc-9",
+      "level": "medium",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "String w = \"banana\";\nint count = 0;\nfor (int i = 0; i < w.length(); i++) {\n    if (w.charAt(i) == 'a') count++;\n}\nSystem.out.print(count);",
+      "answer": "3",
+      "explanation": "The loop checks each letter of banana; 'a' appears at positions 1, 3 and 5: 3 times."
+    },
+    {
+      "id": "L-23",
+      "slot": "loc-10",
+      "level": "medium",
+      "kind": "choice",
+      "text": "What does this print?",
+      "code": "int x = 1;\nwhile (x < 50) {\n    x = x * 3;\n}\nSystem.out.print(x);",
+      "choices": [
+        "81",
+        "27",
+        "50",
+        "243"
+      ],
+      "answer": "81",
+      "explanation": "x becomes 3, 9, 27, 81. After 81 the check 81 < 50 is false, so it stops and prints 81."
+    },
+    {
+      "id": "L-24",
+      "slot": "loc-11",
+      "level": "medium",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 9; i >= 0; i -= 3) {\n    System.out.print(i + \" \");\n}",
+      "answer": "9 6 3 0",
+      "explanation": "i goes down by 3: 9, 6, 3, 0. 0 >= 0 is still true, so 0 is printed; −3 stops the loop."
+    },
+    {
+      "id": "L-25",
+      "slot": "loc-0",
+      "level": "hard",
+      "kind": "choice",
+      "text": "How many stars does this print?",
+      "code": "for (int r = 0; r < 3; r++) {\n    for (int c = 0; c < 4; c++) {\n        System.out.print(\"*\");\n    }\n}",
+      "choices": [
+        "12",
+        "7",
+        "16",
+        "9"
+      ],
+      "answer": "12",
+      "explanation": "The inner loop prints 4 stars, and the outer loop runs it 3 times: 3 × 4 = 12."
+    },
+    {
+      "id": "L-26",
+      "slot": "loc-1",
+      "level": "hard",
+      "kind": "choice",
+      "text": "Which change stops this infinite loop and prints 0123456789?",
+      "code": "int i = 0;\nwhile (i < 10) {\n    System.out.print(i);\n}",
+      "choices": [
+        "Add i++; inside the loop",
+        "Change < to <=",
+        "Start i at 1",
+        "Change while to for"
+      ],
+      "answer": "Add i++; inside the loop",
+      "explanation": "i never changes, so i < 10 is always true. Adding i++ after the print makes i reach 10 and the loop end."
+    },
+    {
+      "id": "L-27",
+      "slot": "loc-2",
+      "level": "hard",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int count = 0;\nfor (int i = 1; i <= 20; i++) {\n    if (i % 3 == 0) {\n         count++;\n    }\n}\nSystem.out.print(count);",
+      "answer": "6",
+      "explanation": "i % 3 == 0 is true for the multiples of 3 up to 20: 3, 6, 9, 12, 15, 18. That's 6."
+    },
+    {
+      "id": "L-28",
+      "slot": "loc-3",
+      "level": "hard",
+      "kind": "choice",
+      "text": "How many stars does this print?",
+      "code": "for (int r = 1; r <= 4; r++) {\n    for (int c = 1; c <= r; c++) {\n        System.out.print(\"*\");\n    }\n}",
+      "choices": [
+        "10",
+        "16",
+        "4",
+        "8"
+      ],
+      "answer": "10",
+      "explanation": "The inner loop runs r times: 1 + 2 + 3 + 4 = 10 stars (a triangle)."
+    },
+    {
+      "id": "L-29",
+      "slot": "loc-4",
+      "level": "hard",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "String w = \"java\";\nString out = \"\";\nfor (int i = w.length() - 1; i >= 0; i--) {\n    out += w.charAt(i);\n}\nSystem.out.print(out);",
+      "answer": "avaj",
+      "explanation": "i goes from the last index (3) down to 0, adding letters in reverse order: a, v, a, j."
+    },
+    {
+      "id": "L-30",
+      "slot": "loc-5",
+      "level": "hard",
+      "kind": "choice",
+      "text": "What does this print?",
+      "code": "for (int i = 1; i <= 3; i++) {\n    for (int j = 1; j <= 3; j++) {\n        if (i == j) {\n            System.out.print(\"X\");\n        } else {\n            System.out.print(\".\");\n        }\n    }\n    System.out.print(\" \");\n}",
+      "choices": [
+        "X.. .X. ..X",
+        "X.. X.. X..",
+        "..X .X. X..",
+        "XXX ... ..."
+      ],
+      "answer": "X.. .X. ..X",
+      "explanation": "Each row prints 3 characters: X where j equals the row number i, a dot everywhere else. So the X moves one place right in each row."
+    },
+    {
+      "id": "L-31",
+      "slot": "loc-6",
+      "level": "hard",
+      "kind": "choice",
+      "text": "Which of these loops never stops?",
+      "choices": [
+        "int i = 0;\nwhile (i < 5) {\n     if (i > 2) {\n         i++;\n     }\n}",
+        "for (int i = 0; i < 5; i++) { }",
+        "int i = 10;\nwhile (i > 0) {\n       i -= 3;\n}",
+        "int i = 0;\nwhile (i < 7) {\n       i += 2;\n}"
+      ],
+      "answer": "int i = 0;\nwhile (i < 5) {\n     if (i > 2) {\n         i++;\n     }\n}",
+      "explanation": "i starts at 0 and only grows when i > 2, which is never true, so i stays 0 and i < 5 is always true. The others reach their end."
+    },
+    {
+      "id": "L-32",
+      "slot": "loc-7",
+      "level": "hard",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int[] a = {1, 2, 3, 4, 5, 6};\nint sum = 0;\nfor (int i = 0; i < a.length; i += 2) {\n    sum += a[i];\n}\nSystem.out.print(sum);",
+      "answer": "9",
+      "explanation": "i is 0, 2, 4 (it goes up by 2), so it adds a[0] + a[2] + a[4] = 1 + 3 + 5 = 9."
+    },
+    {
+      "id": "L-33",
+      "slot": "loc-8",
+      "level": "hard",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 1; i <= 3; i++) {\n    for (int j = 1; j <= i; j++) {\n        System.out.print(j);\n    }\n    System.out.print(\" \");\n}",
+      "answer": "1 12 123",
+      "explanation": "Each row prints 1 up to i, then a space: row 1 prints 1, row 2 prints 12, row 3 prints 123."
+    },
+    {
+      "id": "L-34",
+      "slot": "loc-9",
+      "level": "hard",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int sum = 0;\nfor (int i = 1; i <= 10; i++) {\n    if (i % 2 == 1) {\n        sum += i;\n    }\n}\nSystem.out.print(sum);",
+      "answer": "25",
+      "explanation": "i % 2 == 1 is true only for odd numbers, so only they are added: 1 + 3 + 5 + 7 + 9 = 25."
+    },
+    {
+      "id": "L-35",
+      "slot": "loc-10",
+      "level": "hard",
+      "kind": "choice",
+      "text": "What does this print?",
+      "code": "int k = 100;\nint count = 0;\nwhile (k > 0) {\n    k = k / 3;\n    count++;\n}\nSystem.out.print(count);",
+      "choices": [
+        "5",
+        "4",
+        "6",
+        "3"
+      ],
+      "answer": "5",
+      "explanation": "Integer division: 100 → 33 → 11 → 3 → 1 → 0. That's 5 runs; then 0 > 0 is false."
+    },
+    {
+      "id": "L-36",
+      "slot": "loc-11",
+      "level": "hard",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "String s = \"loop\";\nint i = 0;\nwhile (i < s.length()) {\n    if (s.charAt(i) != 'o') {\n        System.out.print(s.charAt(i));\n    }\n    i++;\n}",
+      "answer": "lp",
+      "explanation": "Only letters that are not 'o' are printed. i++ is outside the if, so i moves on every time and the loop ends. Result: l and p."
+    },
+    {
+      "id": "L-B01",
+      "slot": "backup-living",
+      "level": "fundamental",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 0; i < 3; i++) {\n    System.out.print(\"Hi \");\n}",
+      "answer": "Hi Hi Hi",
+      "explanation": "The loop runs for i = 0, 1, 2: three times."
+    },
+    {
+      "id": "L-B02",
+      "slot": "backup-living",
+      "level": "fundamental",
+      "kind": "choice",
+      "text": "In this loop header, what does i++ do?",
+      "code": "for (int i = 0; i < 10; i++)",
+      "choices": [
+        "Adds 1 to i after each run",
+        "Sets i to 0",
+        "Checks whether i < 10",
+        "Prints i"
+      ],
+      "answer": "Adds 1 to i after each run",
+      "explanation": "The last part is the update. It runs after each pass of the body; i++ adds 1 to i."
+    },
+    {
+      "id": "L-B03",
+      "slot": "backup-living",
+      "level": "fundamental",
+      "kind": "choice",
+      "text": "What does this print?",
+      "code": "int k = 0;\nwhile (k < 4) {\n    k = k + 2;\n}\nSystem.out.print(k);",
+      "choices": [
+        "4",
+        "2",
+        "3",
+        "6"
+      ],
+      "answer": "4",
+      "explanation": "k goes 0 → 2 → 4. Then 4 < 4 is false, so the loop stops and 4 is printed."
+    },
+    {
+      "id": "L-B04",
+      "slot": "backup-living",
+      "level": "medium",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int s = 0;\nfor (int i = 2; i <= 6; i += 2) {\n    s += i;\n}\nSystem.out.print(s);",
+      "answer": "12",
+      "explanation": "i is 2, 4, 6, so s = 2 + 4 + 6 = 12."
+    },
+    {
+      "id": "L-B05",
+      "slot": "backup-living",
+      "level": "medium",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 0; i < 8; i++) {\n    if (i % 3 == 0) {\n        System.out.print(i + \" \");\n    }\n}",
+      "answer": "0 3 6",
+      "explanation": "i % 3 == 0 is true only for multiples of 3, so only 0, 3 and 6 are printed."
+    },
+    {
+      "id": "L-B06",
+      "slot": "backup-living",
+      "level": "medium",
+      "kind": "choice",
+      "text": "How many times does this loop's body run?",
+      "code": "for (int i = 0; i <= 5; i++) {\n    System.out.print(i);\n}",
+      "choices": [
+        "6",
+        "5",
+        "4",
+        "7"
+      ],
+      "answer": "6",
+      "explanation": "i is 0, 1, 2, 3, 4, 5. With <= the 5 is included, so that's 6 runs."
+    },
+    {
+      "id": "L-B07",
+      "slot": "backup-living",
+      "level": "hard",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int count = 0;\nfor (int i = 0; i < 4; i++) {\n    for (int j = i; j < 4; j++) {\n        count++;\n    }\n}\nSystem.out.print(count);",
+      "answer": "10",
+      "explanation": "The inner loop starts at j = i, so it runs 4, 3, 2, 1 times: 4 + 3 + 2 + 1 = 10."
+    },
+    {
+      "id": "L-B08",
+      "slot": "backup-living",
+      "level": "hard",
+      "kind": "choice",
+      "text": "This loop never stops. Which change makes it stop?",
+      "code": "for (int i = 1; i != 10; i += 2) {\n    System.out.print(i + \" \");\n}",
+      "choices": [
+        "Change != 10 to < 10",
+        "Start i at 3",
+        "Change i += 2 to i += 4",
+        "Change != 10 to != 12"
+      ],
+      "answer": "Change != 10 to < 10",
+      "explanation": "i is always odd (1, 3, 5, …), so it is never equal to 10. With < 10 the loop stops after 9. Starting at 3 or adding 4 keeps i odd."
+    },
+    {
+      "id": "L-B09",
+      "slot": "backup-living",
+      "level": "hard",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "String w = \"racecar\";\nboolean same = true;\nfor (int i = 0; i < w.length() / 2; i++) {\n    if (w.charAt(i) != w.charAt(w.length() - 1 - i)) {\n        same = false;\n    }\n}\nSystem.out.print(same);",
+      "answer": "true",
+      "explanation": "The loop compares the first letter with the last, the second with the second to last, and so on. racecar reads the same both ways."
+    },
+    {
+      "id": "L-B10",
+      "slot": "backup-treasure",
+      "level": "fundamental",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 10; i <= 13; i++) {\n    System.out.print(i + \" \");\n}",
+      "answer": "10 11 12 13",
+      "explanation": "i starts at 10 and goes up by 1 until 13 (<= includes 13)."
+    },
+    {
+      "id": "L-B11",
+      "slot": "backup-treasure",
+      "level": "fundamental",
+      "kind": "choice",
+      "text": "How many times does this loop's body run?",
+      "code": "for (int i = 0; i < 6; i++) {\n    System.out.print(\"#\");\n}",
+      "choices": [
+        "6",
+        "5",
+        "7",
+        "0"
+      ],
+      "answer": "6",
+      "explanation": "i is 0, 1, 2, 3, 4, 5: six values, so six runs."
+    },
+    {
+      "id": "L-B12",
+      "slot": "backup-treasure",
+      "level": "fundamental",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "for (int i = 1; i <= 3; i++) {\n    if (i == 2) {\n        System.out.print(\"two \");\n    } else {\n        System.out.print(i + \" \");\n    }\n}",
+      "answer": "1 two 3",
+      "explanation": "When i is 2 the if prints the word two; for 1 and 3 the else prints the number."
+    },
+    {
+      "id": "L-B13",
+      "slot": "backup-treasure",
+      "level": "medium",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int[] v = {2, 9, 4, 7};\nint max = v[0];\nfor (int i = 1; i < v.length; i++) {\n    if (v[i] > max) max = v[i];\n}\nSystem.out.print(max);",
+      "answer": "9",
+      "explanation": "max starts at 2 and is replaced whenever a bigger value appears: 9 is the largest."
+    },
+    {
+      "id": "L-B14",
+      "slot": "backup-treasure",
+      "level": "medium",
+      "kind": "choice",
+      "text": "What does this print?",
+      "code": "int i = 10;\nwhile (i > 0) {\n    i -= 4;\n}\nSystem.out.print(i);",
+      "choices": [
+        "-2",
+        "2",
+        "0",
+        "-4"
+      ],
+      "answer": "-2",
+      "explanation": "i goes 10 → 6 → 2 → −2. Then −2 > 0 is false, so the loop stops and −2 is printed."
+    },
+    {
+      "id": "L-B15",
+      "slot": "backup-treasure",
+      "level": "medium",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int n = 0;\nwhile (n <= 12) {\n    n += 5;\n}\nSystem.out.print(n);",
+      "answer": "15",
+      "explanation": "n goes 5, 10, 15. 10 <= 12 is still true, so it adds 5 once more; 15 <= 12 is false, so the loop stops at 15."
+    },
+    {
+      "id": "L-B16",
+      "slot": "backup-treasure",
+      "level": "hard",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int total = 0;\nfor (int r = 1; r <= 3; r++) {\n    for (int c = 1; c <= 2; c++) {\n        total += r * c;\n    }\n}\nSystem.out.print(total);",
+      "answer": "18",
+      "explanation": "For each r, it adds r × 1 + r × 2 = 3r. So 3 + 6 + 9 = 18."
+    },
+    {
+      "id": "L-B17",
+      "slot": "backup-treasure",
+      "level": "hard",
+      "kind": "choice",
+      "text": "What does this print?",
+      "code": "int count = 0;\nfor (int i = 0; i < 5; i++) {\n    for (int j = 0; j < 5; j++) {\n        if (j < i) {\n            count++;\n        }\n    }\n}\nSystem.out.print(count);",
+      "choices": [
+        "10",
+        "15",
+        "5",
+        "0"
+      ],
+      "answer": "10",
+      "explanation": "For each i, j < i is true for i values of j: 0 + 1 + 2 + 3 + 4 = 10."
+    },
+    {
+      "id": "L-B18",
+      "slot": "backup-treasure",
+      "level": "hard",
+      "kind": "text",
+      "text": "What does this print?",
+      "code": "int[] a = {8, 6, 4};\nfor (int i = a.length - 1; i >= 0; i--) {\n    System.out.print(a[i] + \" \");\n}",
+      "answer": "4 6 8",
+      "explanation": "i starts at the last index (2) and counts down to 0, so the array prints backwards."
+    }
+  ]
+}

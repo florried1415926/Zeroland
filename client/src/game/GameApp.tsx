@@ -4,6 +4,7 @@ import { Client, type Room } from "@colyseus/sdk";
 import { typeIcon, typeName, typeWord, type MapData } from "../../../shared/mapTypes";
 import type { CancelledMsg, CheckpointMsg, DeniedMsg, InvalidMsg, PositionMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol";
 import unitCircleMap from "../../../shared/maps/unit-circle.json";
+import oopsLoopsMap from "../../../shared/maps/oops-loops.json";
 import { SERVER_URL } from "../net";
 import { WorldScene, type OtherPlayer } from "./WorldScene";
 import QuestionModal from "./QuestionModal";
@@ -16,7 +17,10 @@ const LEFT_BEHIND_CODE = 4101;
 
 // The worlds students can pick from. (From Milestone 10 the teacher's themes will be listed here.)
 /** Maps by world id: built-in ones come with the page, teachers' worlds are fetched from the server. */
-const maps = new Map<string, MapData>([["unit-circle", unitCircleMap as MapData]]);
+const maps = new Map<string, MapData>([
+  ["unit-circle", unitCircleMap as MapData],
+  ["oops-loops", oopsLoopsMap as MapData],
+]);
 const DEFAULT_MAP = unitCircleMap as MapData;
 const mapOf = (id: string) => maps.get(id) ?? null;
 async function loadMap(id: string): Promise<MapData | null> {
@@ -37,7 +41,10 @@ interface WorldChoice {
   name: string;
   owner?: string;
 }
-const BUILT_IN: WorldChoice[] = [{ id: "unit-circle", name: "Unit Circle World" }];
+const BUILT_IN: WorldChoice[] = [
+  { id: "unit-circle", name: "Unit Circle World" },
+  { id: "oops-loops", name: "Oops! Infinite Loops!" },
+];
 /** The map of the room's world (Unit Circle World until a teacher's map has arrived). */
 const mapFor = (view: View) => mapOf(view.themeId) ?? DEFAULT_MAP;
 const words = (map: MapData) => ({

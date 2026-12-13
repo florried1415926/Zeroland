@@ -47,7 +47,7 @@ const codeA = (await api("/api/teacher/classes", A, "POST", { name: "CS Period 3
 const codeB = (await api("/api/teacher/classes", B, "POST", { name: "CS Period 6" })).class.shown;
 
 // ---------- A new world: the map starts complete, the questions don't ----------
-const created = await api("/api/teacher/worlds", A, "POST", { name: "Oops! Infinite Loops!" });
+const created = await api("/api/teacher/worlds", A, "POST", { name: "Loop Park" });
 const id: string = created.world.id;
 assert.match(id, /^w-[a-z0-9]{10}$/);
 assert.equal(created.world.ready, false);
@@ -116,15 +116,15 @@ assert.equal(full.questions[0].code, "for (int i = 0; i < 3; i++) {\n    System.
 
 // ---------- Which rooms can use it ----------
 const avail = async (code?: string) => (await api(`/api/worlds/available${code ? `?classCode=${encodeURIComponent(code)}` : ""}`)).worlds.map((w: any) => w.name);
-assert.deepEqual(await avail(), ["Unit Circle World"], "without a class code: built-in worlds only");
-assert.deepEqual(await avail(codeA), ["Unit Circle World", "Oops! Infinite Loops!"]);
-assert.deepEqual(await avail(codeB), ["Unit Circle World"], "private: not for other teachers' classes");
+assert.deepEqual(await avail(), ["Unit Circle World", "Oops! Infinite Loops!"], "without a class code: built-in worlds only");
+assert.deepEqual(await avail(codeA), ["Unit Circle World", "Oops! Infinite Loops!", "Loop Park"]);
+assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!"], "private: not for other teachers' classes");
 await assert.rejects(new Client(URL).create("match", { name: "X", themeId: id }), /type the class code/);
 await assert.rejects(new Client(URL).create("match", { name: "X", themeId: id, classCode: codeB }), /type the class code/);
 
 const room = await new Client(URL).create("match", { name: "Ada", themeId: id, classCode: codeA });
 await sleep(150);
-assert.equal((room.state as any).themeName, "Oops! Infinite Loops!");
+assert.equal((room.state as any).themeName, "Loop Park");
 assert.equal((await api(`/api/worlds/${id}/map`)).map.playground.name, "Public Park");
 void room.leave();
 // Typed answers, in a room where the player starts next to a location (test mode)
@@ -152,10 +152,10 @@ void near.leave();
 // ---------- Public: another teacher adds it and edits their own copy; the creator's fixes still reach them ----------
 await api(`/api/teacher/worlds/${id}`, A, "PUT", { map: saved.world.map, visibility: "public" });
 const listB = await api("/api/teacher/worlds", B);
-assert.deepEqual(listB.public.map((w: any) => [w.name, w.isAdded]), [["Oops! Infinite Loops!", false]]);
-assert.deepEqual(await avail(codeB), ["Unit Circle World"], "not until B adds it");
+assert.deepEqual(listB.public.map((w: any) => [w.name, w.isAdded]), [["Loop Park", false]]);
+assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!"], "not until B adds it");
 await api(`/api/teacher/worlds/${id}/add`, B, "POST");
-assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!"]);
+assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!", "Loop Park"]);
 assert.equal((await api(`/api/teacher/worlds/${id}`, B, "PUT", { map: saved.world.map })).status, 404, "B can't change the world");
 
 const contentB = await api(`/api/teacher/content?theme=${id}`, B);
@@ -177,7 +177,7 @@ assert.equal(mineB[1].text, "A's fix for 2", "A's fix reaches what B didn't edit
 
 // Private again: B's classes lose it
 await api(`/api/teacher/worlds/${id}`, A, "PUT", { map: saved.world.map, visibility: "private" });
-assert.deepEqual(await avail(codeB), ["Unit Circle World"]);
+assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!"]);
 await assert.rejects(new Client(URL).create("match", { name: "X", themeId: id, classCode: codeB }), /type the class code/);
 
 // Copies saved before this milestone (a full list) are read as changes
@@ -194,7 +194,7 @@ assert.equal((await api("/api/teacher/content?theme=unit-circle", A)).defaults.q
 assert.equal((await api(`/api/teacher/worlds/${id}`, B, "DELETE")).status, 404);
 assert.equal((await api(`/api/teacher/worlds/${id}`, A, "DELETE")).status, 200);
 assert.equal((await api(`/api/worlds/${id}/map`)).status, 404);
-assert.deepEqual(await avail(codeA), ["Unit Circle World"]);
+assert.deepEqual(await avail(codeA), ["Unit Circle World", "Oops! Infinite Loops!"]);
 
 console.log("world tests passed");
 await sleep(200);
