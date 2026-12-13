@@ -8,6 +8,7 @@ import oopsLoopsMap from "../../../shared/maps/oops-loops.json";
 import { SERVER_URL } from "../net";
 import { WorldScene, type OtherPlayer } from "./WorldScene";
 import QuestionModal from "./QuestionModal";
+import { correctSound, isMuted, onMuteChange, playSound, setMuted, unlockSounds } from "./sounds";
 import { cheerFor, factFor, joinNames } from "./cheer";
 import { rememberReview, reviewUrl, savedReviews } from "../results/reviewLinks";
 import "./GameApp.css";
@@ -256,6 +257,18 @@ export default function GameApp() {
   /** The match the current map belongs to */
   const gameRoundRef = useRef(0);
   const questionOpen = useRef(false);
+  const questionType = useRef<QuestionMsg["type"] | null>(null);
+  const ceremonyStage = useRef("");
+
+  // Browsers allow sound only after a click or key press.
+  useEffect(() => {
+    window.addEventListener("pointerdown", unlockSounds);
+    window.addEventListener("keydown", unlockSounds);
+    return () => {
+      window.removeEventListener("pointerdown", unlockSounds);
+      window.removeEventListener("keydown", unlockSounds);
+    };
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -328,6 +341,13 @@ export default function GameApp() {
       if (room.reconnectionToken && room.reconnectionToken !== lastSavedToken && roomRef.current === room) saveSession(room);
       const v = readView(room);
       setView(v);
+      // Ceremony sounds, for the players of the match (not newcomers waiting in the lobby)
+      if (v.ceremonyStage !== ceremonyStage.current) {
+        ceremonyStage.current = v.ceremonyStage;
+        const watching = v.phase === "ceremony" && !v.me?.inLobby;
+        const sound = ({ gather: "drumroll", third: "reveal", second: "reveal", first: "winner" } as const)[v.ceremonyStage as "gather"];
+        if (watching && sound) playSound(sound);
+      }
       sceneRef.current?.refreshBanner();
       if (v.phase !== "ceremony") setReviewToken(null);
       if (v.phase === "ceremony") {
@@ -347,6 +367,7 @@ export default function GameApp() {
     });
     room.onMessage("question", (q: QuestionMsg) => {
       questionOpen.current = true;
+      questionType.current = q.type;
       setQuestion(q);
       setResult(null);
       setInvalid(null);
@@ -354,6 +375,8 @@ export default function GameApp() {
       sceneRef.current?.setInputEnabled(false);
     });
     room.onMessage("result", (r: ResultMsg) => {
+      if (r.correct && questionType.current) playSound(correctSound(questionType.current));
+      else if (!r.correct) playSound("wrong");
       setResult(r);
       setWaiting(false);
     });
@@ -379,6 +402,7 @@ export default function GameApp() {
       showToast(m.message);
     });
     room.onMessage("checkpoint", (c: CheckpointMsg) => {
+      playSound("checkpoint");
       setCheckpoint(c);
       sceneRef.current?.refreshBanner();
       window.setTimeout(() => setCheckpoint((cur) => (cur === c ? null : cur)), 6000);
@@ -757,6 +781,7 @@ export default function GameApp() {
       <div ref={hostRef} className="game-canvas" />
 
       <div className="hud hud-top">
+        <MuteButton />
         <div className="hud-title">{view.themeName}</div>
         <div className="hud-sub">
           Room {view.code} · {view.players.length} {view.players.length === 1 ? "player" : "players"}
@@ -879,6 +904,32 @@ function ConnectionNotice({ state }: { state: "reconnecting" | "lost" }) {
         </>
       )}
     </div>
+  );
+}
+
+/** Sound on or off, remembered on this laptop. */
+function MuteButton() {
+  const [muted, setM] = useState(isMuted());
+  useEffect(() => {
+    const off = onMuteChange(setM);
+    return () => void off();
+  }, []);
+  return (
+    <button
+      className="mute-btn"
+      onClick={(e) => {
+        setMuted(!muted);
+        e.currentTarget.blur(); // keep the arrow keys for walking
+      }}
+      aria-label={muted ? "Turn sound on" : "Mute sound"}
+      aria-pressed={muted}
+      title={muted ? "Sound is off" : "Sound is on"}
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor" />
+        {muted ? <path d="M17 9l5 6M22 9l-5 6" /> : <path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" />}
+      </svg>
+    </button>
   );
 }
 
