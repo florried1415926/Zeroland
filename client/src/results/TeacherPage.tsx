@@ -89,9 +89,9 @@ export default function TeacherPage() {
         {(
           [
             ["results", "Classes & results"],
-            ["worlds", "Worlds"],
             ["questions", "Questions"],
             ["settings", "Game settings"],
+            ["worlds", "Worlds"],
           ] as const
         ).map(([id, label]) => (
           <button
