@@ -172,7 +172,7 @@
     "food": "Bytes",
     "water": "Java",
     "shelter": "Server Room",
-    "treasure": "Gold"
+    "treasure": "Storage"
   },
   "icons": {
     "food": "food",

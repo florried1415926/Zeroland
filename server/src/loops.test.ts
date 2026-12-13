@@ -19,7 +19,7 @@ assert.equal((await getTheme("oops-loops", async () => null)).theme, theme);
 assert.equal(typeName(map, "food"), "Bytes");
 assert.equal(typeName(map, "water"), "Java");
 assert.equal(typeName(map, "shelter"), "Server Room");
-assert.equal(typeName(map, "treasure"), "Gold");
+assert.equal(typeName(map, "treasure"), "Storage");
 assert.deepEqual(["food", "water", "shelter", "treasure"].map((t) => typeIcon(map, t as any)), ["food", "soup", "server", "keyboard"]);
 assert.ok(ICON_KEYS.includes("soup") && ICON_KEYS.includes("keyboard"));
 

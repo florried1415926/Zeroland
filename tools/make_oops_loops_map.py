@@ -185,7 +185,7 @@ data = {
     "spawn": {"margin": 100},
     "locations": locs,
     "obstacles": OBSTACLES,
-    "names": {"food": "Bytes", "water": "Java", "shelter": "Server Room", "treasure": "Gold"},
+    "names": {"food": "Bytes", "water": "Java", "shelter": "Server Room", "treasure": "Storage"},
     "icons": {"food": "food", "water": "soup", "shelter": "server", "treasure": "keyboard"},
     "drawGathering": True,
 }
