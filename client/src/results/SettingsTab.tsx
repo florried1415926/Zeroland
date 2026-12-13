@@ -2,9 +2,8 @@
 // Times are entered as countdown clock times, as students see them in the game.
 import { useCallback, useEffect, useState } from "react";
 import { call } from "./teacherApi";
-import { LEVELS, LEVEL_NAMES, mmss, parseMmss, type ContentData, type GameSettings } from "./types";
+import { LEVELS, LEVEL_NAMES, mmss, nameOf, parseMmss, type ContentData, type GameSettings } from "./types";
 
-const THEME = "unit-circle";
 
 /** The form, in what the teacher types: clock times as "m:ss", everything else as numbers. */
 interface Form {
@@ -73,7 +72,7 @@ function fromForm(f: Form, base: GameSettings): { settings: GameSettings; proble
   };
 }
 
-export default function SettingsTab() {
+export default function SettingsTab({ themeId, picker }: { themeId: string; picker: React.ReactNode }) {
   const [data, setData] = useState<ContentData | null>(null);
   const [form, setForm] = useState<Form | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -84,13 +83,14 @@ export default function SettingsTab() {
 
   const load = useCallback(async () => {
     try {
-      const d = await call<ContentData>(`/api/teacher/content?theme=${THEME}`);
+      setData(null);
+      const d = await call<ContentData>(`/api/teacher/content?theme=${encodeURIComponent(themeId)}`);
       setData(d);
       setForm(toForm(d.mine.settings ?? d.defaults.settings));
     } catch (e) {
       setError((e as Error).message);
     }
-  }, []);
+  }, [themeId]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -114,7 +114,7 @@ export default function SettingsTab() {
     try {
       const { settings, problems: local } = fromForm(form, data.defaults.settings);
       if (local.length) return setProblems(local);
-      const r = await call<{ ok: boolean; errors?: string[]; settings?: GameSettings }>("/api/teacher/content/settings", "PUT", { theme: THEME, settings });
+      const r = await call<{ ok: boolean; errors?: string[]; settings?: GameSettings }>("/api/teacher/content/settings", "PUT", { theme: themeId, settings });
       if (!r.ok) return setProblems(r.errors ?? ["Those settings can't be saved."]);
       setProblems([]);
       setData({ ...data, mine: { ...data.mine, settings: r.settings ?? settings } });
@@ -126,7 +126,7 @@ export default function SettingsTab() {
     }
   };
   const reset = async () => {
-    await call(`/api/teacher/content/settings?theme=${THEME}`, "DELETE");
+    await call(`/api/teacher/content/settings?theme=${encodeURIComponent(themeId)}`, "DELETE");
     setConfirmReset(false);
     setProblems([]);
     setSaved("Back to the original settings.");
@@ -135,6 +135,7 @@ export default function SettingsTab() {
 
   return (
     <main className="tp-main">
+      {picker}
       <div className="tp-title-row">
         <div>
           <h1>Game settings · {data.themeName}</h1>
@@ -185,9 +186,9 @@ export default function SettingsTab() {
             <tbody>
               {(
                 [
-                  ["supply", "🥯💧 Food & water (living)"],
-                  ["shelter", "🏠 Shelter (living)"],
-                  ["treasure", "🪙 Treasure"],
+                  ["supply", `${nameOf("food", data.names)} & ${nameOf("water", data.names).toLowerCase()} (living)`],
+                  ["shelter", `${nameOf("shelter", data.names)} (living)`],
+                  ["treasure", nameOf("treasure", data.names)],
                 ] as const
               ).map(([key, label]) => (
                 <tr key={key}>
@@ -202,7 +203,7 @@ export default function SettingsTab() {
               ))}
             </tbody>
           </table>
-          <Num label="Supplies per correct food or water answer" value={form.suppliesPerQuestion} original={orig.suppliesPerQuestion} onChange={(v) => set({ suppliesPerQuestion: v })} />
+          <Num label={`Supplies per correct ${nameOf("food", data.names).toLowerCase()} or ${nameOf("water", data.names).toLowerCase()} answer`} value={form.suppliesPerQuestion} original={orig.suppliesPerQuestion} onChange={(v) => set({ suppliesPerQuestion: v })} />
         </section>
 
         <section className="se-card">
@@ -215,15 +216,15 @@ export default function SettingsTab() {
         </section>
 
         <section className="se-card">
-          <h2>Shelter</h2>
-          <p className="se-note">Players who never found shelter lose the shelter penalty at the shelter check.</p>
-          <Clock label="Shelter check" value={form.shelterCheck} original={orig.shelterCheck} onChange={(v) => set({ shelterCheck: v })} />
-          <Num label="Shelter penalty (living points)" value={form.shelterPenalty} original={orig.shelterPenalty} onChange={(v) => set({ shelterPenalty: v })} />
+          <h2>{nameOf("shelter", data.names)}</h2>
+          <p className="se-note">Players who never found {nameOf("shelter", data.names).toLowerCase()} lose the penalty at this check.</p>
+          <Clock label={`${nameOf("shelter", data.names)} check`} value={form.shelterCheck} original={orig.shelterCheck} onChange={(v) => set({ shelterCheck: v })} />
+          <Num label={`${nameOf("shelter", data.names)} penalty (living points)`} value={form.shelterPenalty} original={orig.shelterPenalty} onChange={(v) => set({ shelterPenalty: v })} />
         </section>
 
         <section className="se-card">
           <h2>Ending</h2>
-          <p className="se-note">At the warning, no new questions; at the teleport, everyone goes to the gathering area and the ceremony starts.</p>
+          <p className="se-note">At the warning, no new questions; at the teleport, everyone goes to the {data.gatheringName} and the ceremony starts.</p>
           <Clock label="Warning" value={form.warning} original={orig.warning} onChange={(v) => set({ warning: v })} />
           <Clock label="Teleport" value={form.teleport} original={orig.teleport} onChange={(v) => set({ teleport: v })} />
         </section>

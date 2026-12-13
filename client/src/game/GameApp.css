@@ -657,3 +657,14 @@ a.my-review:hover { background: rgba(255, 255, 255, 0.3); }
 .class-code-input { margin-bottom: 10px; letter-spacing: 0.08em; }
 .lobby-class { display: inline-block; margin-top: 6px; background: #e8f0fe; color: #1a56c4; font-weight: 700; font-size: 14px; padding: 3px 12px; border-radius: 999px; }
 .lobby-class-none { background: #f1f3f4; color: #5f6368; font-weight: 500; }
+
+/* Teachers' worlds on the start screen; code and typed answers in questions */
+.theme-owner { display: block; font-size: 12px; font-weight: 500; color: #5f6368; margin-top: 2px; }
+.class-found { font-size: 13px; color: #137333; font-weight: 600; margin: -4px 0 10px; text-align: left; }
+.class-found-none { color: #c5221f; }
+.question-code {
+  font-family: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; font-size: 17px; line-height: 1.5;
+  background: #1e1f26; color: #e6e6e6; border-radius: 10px; padding: 12px 16px; margin: 0 0 14px; overflow-x: auto; white-space: pre; tab-size: 4;
+}
+.text-answer { display: flex; flex-direction: column; gap: 10px; }
+.text-answer-input { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 20px; margin: 0; }

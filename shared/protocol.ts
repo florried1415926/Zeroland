@@ -7,7 +7,7 @@ export type LevelName = "fundamental" | "medium" | "hard";
 /** page → server */
 export interface MoveMsg { x: number; y: number }
 export interface OpenMsg { locationId: string }
-/** Multiple choice: the index of the chosen option as it was shown. Exact math: the typed text. */
+/** Multiple choice: the index of the chosen option as it was shown. Exact math or short answer: the typed text. */
 export interface AnswerMsg { choice?: number; text?: string }
 
 /** server → page: a question to show. The correct answer is never sent before the student answers. */
@@ -16,8 +16,10 @@ export interface QuestionMsg {
   locationLabel: string;
   type: ResourceType;
   level: LevelName;
-  kind: "choice" | "math";
+  kind: "choice" | "math" | "text";
   text: string;
+  /** Code shown under the question (line breaks and indents kept) */
+  code?: string;
   choices?: string[];
   reward: string; // e.g. "+4 living, +1 supply"
   isRetry: boolean; // true when this is a backup after a wrong answer

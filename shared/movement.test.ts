@@ -2,16 +2,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { MapData } from "./mapTypes.js";
-import { stepMovement, isBlocked, randomSpawn, nearestLocation, PLAYER_RADIUS } from "./movement.js";
+import { stepMovement, isBlocked, randomSpawn, nearestLocation, resolveCollisions, PLAYER_RADIUS } from "./movement.js";
 
 const map: MapData = JSON.parse(readFileSync(new URL("./maps/unit-circle.json", import.meta.url), "utf8"));
 
 // 1. Walking straight into an obstacle stops at its edge instead of passing through.
 // (Use one with nothing else nearby, so the test isn't about sliding between neighbours.)
-const o = map.obstacles.find((ob) => map.obstacles.every((q) => q === ob || Math.hypot(q.x - ob.x, q.y - ob.y) > q.r + ob.r + 300))!;
-let p = { x: o.x - o.r - PLAYER_RADIUS - 100, y: o.y };
+const o = map.obstacles.find((ob) => map.obstacles.every((q) => q === ob || Math.hypot(q.x - ob.x, q.y - ob.y) > q.r! + ob.r! + 300))!;
+let p = { x: o.x - o.r! - PLAYER_RADIUS - 100, y: o.y };
 for (let i = 0; i < 200; i++) p = stepMovement(p, { x: 1, y: 0 }, 1 / 60, map);
-assert.ok(Math.hypot(p.x - o.x, p.y - o.y) >= o.r + PLAYER_RADIUS - 0.01, "player went inside an obstacle");
+assert.ok(Math.hypot(p.x - o.x, p.y - o.y) >= o.r! + PLAYER_RADIUS - 0.01, "player went inside an obstacle");
 assert.ok(p.x < o.x, "player tunneled through an obstacle");
 
 // 1b. Lakes are solid: walking at a lake's middle from every side never reaches its centre circle.
@@ -46,3 +46,16 @@ assert.equal(nearestLocation(map.locations[0], map)?.id, map.locations[0].id);
 assert.equal(nearestLocation(map.playground, map), null);
 
 console.log("movement tests passed");
+
+// Rectangle obstacles (teachers' worlds): blocked, and a player is pushed out by the nearest side.
+{
+  const rectMap = { ...(map as any), obstacles: [{ x: 1000, y: 1000, w: 200, h: 100 }] } as any;
+  assert.equal(isBlocked({ x: 1000, y: 1000 }, rectMap), true, "inside a rectangle is blocked");
+  assert.equal(isBlocked({ x: 1000, y: 1060 }, rectMap), true, "touching the edge is blocked");
+  assert.equal(isBlocked({ x: 1000, y: 1080 }, rectMap), false, "clear of the edge is open");
+  const out = resolveCollisions({ x: 1090, y: 1000 }, rectMap);
+  assert.ok(Math.abs(out.x - (1100 + PLAYER_RADIUS)) < 0.001 && out.y === 1000, `pushed out the near (right) side: ${JSON.stringify(out)}`);
+  const corner = resolveCollisions({ x: 1110, y: 1060 }, rectMap);
+  assert.ok(Math.hypot(corner.x - 1100, corner.y - 1050) >= PLAYER_RADIUS - 0.001, "pushed off the corner");
+  console.log("rectangle obstacle tests passed");
+}

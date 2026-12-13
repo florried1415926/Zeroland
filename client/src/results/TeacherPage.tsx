@@ -5,7 +5,8 @@ import { loadTeacherAuth, type TeacherAuth, type TeacherUser } from "./teacherAu
 import { call, currentAuth, setApiAuth } from "./teacherApi";
 import QuestionsTab from "./QuestionsTab";
 import SettingsTab from "./SettingsTab";
-import { LEVELS, LEVEL_NAMES, TYPE_NAME, clock, colorHex, day, when, type MatchSummary, type PlayerResult } from "./types";
+import WorldsTab, { WorldPicker } from "./WorldsTab";
+import { LEVELS, LEVEL_NAMES, TYPE_NAME, nameOf, clock, colorHex, day, when, type MatchSummary, type PlayerResult } from "./types";
 import "../game/GameApp.css";
 import "./results.css";
 
@@ -47,7 +48,14 @@ export default function TeacherPage() {
     void currentAuth()?.signOut();
     setMatchId(null);
   }, []);
-  const [tab, setTab] = useState<"results" | "questions" | "settings">("results");
+  const [tab, setTab] = useState<"results" | "worlds" | "questions" | "settings">("results");
+  /** The world the Questions and Game settings tabs work on */
+  const [worldId, setWorldIdState] = useState(() => sessionStorage.getItem("zeroland-teacher-world") ?? "unit-circle");
+  const setWorldId = (id: string) => {
+    setWorldIdState(id);
+    sessionStorage.setItem("zeroland-teacher-world", id);
+  };
+  const picker = <WorldPicker value={worldId} onChange={setWorldId} />;
 
   if (loadError) return <Message title="Teacher page">{loadError}</Message>;
   if (!ready || user === undefined) return <div className="loading">Loading…</div>;
@@ -81,6 +89,7 @@ export default function TeacherPage() {
         {(
           [
             ["results", "Classes & results"],
+            ["worlds", "Worlds"],
             ["questions", "Questions"],
             ["settings", "Game settings"],
           ] as const
@@ -98,9 +107,16 @@ export default function TeacherPage() {
         ))}
       </nav>
       {tab === "questions" ? (
-        <QuestionsTab />
+        <QuestionsTab key={worldId} themeId={worldId} picker={picker} />
       ) : tab === "settings" ? (
-        <SettingsTab />
+        <SettingsTab key={worldId} themeId={worldId} picker={picker} />
+      ) : tab === "worlds" ? (
+        <WorldsTab
+          onQuestions={(id) => {
+            setWorldId(id);
+            setTab("questions");
+          }}
+        />
       ) : matchId ? (
         <MatchDetail id={matchId} onBack={() => setMatchId(null)} />
       ) : (
@@ -546,7 +562,7 @@ function MatchDetail(props: { id: string; onBack(): void }) {
             <th className="num">Rank</th>
             <th>Name</th>
             <th className="num">Living</th>
-            <th className="num">Treasure</th>
+            <th className="num">{nameOf("treasure", match.typeNames)}</th>
             <th className="num">Total</th>
             {LEVELS.map((l) => (
               <th key={l} className="num" title="correct / answered">
@@ -591,7 +607,7 @@ function MatchDetail(props: { id: string; onBack(): void }) {
                 {isOpen && (
                   <tr className="tp-detail">
                     <td colSpan={11}>
-                      <AttemptList attempts={p.attempts} you={false} />
+                      <AttemptList attempts={p.attempts} you={false} names={match.typeNames} />
                     </td>
                   </tr>
                 )}
@@ -623,7 +639,7 @@ function MatchDetail(props: { id: string; onBack(): void }) {
                   <div className="tp-answer">Answer: {q.correctAnswer}</div>
                 </td>
                 <td>
-                  {TYPE_NAME[q.locationType] ?? q.locationType} · {q.locationLabel}
+                  {nameOf(q.locationType, match.typeNames)} · {q.locationLabel}
                 </td>
                 <td>{LEVEL_NAMES[q.level]}</td>
                 <td className="num">{q.wrong}</td>

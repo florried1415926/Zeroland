@@ -3,16 +3,21 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call } from "./teacherApi";
 import { mergeQuestions, questionsToCsv, readCsvQuestions, locationLabel, type ImportRow } from "./questionCsv";
 import {
-  BACKUP_NAMES, LEVELS, LEVEL_NAMES, TYPE_ICON, TYPE_NAME,
+  LEVELS, LEVEL_NAMES, nameOf,
   type CheckResult, type ContentData, type Level, type Question, type QuestionCheck,
 } from "./types";
 
-const THEME = "unit-circle";
 const sameQuestion = (a?: Question, b?: Question) =>
-  !!a && !!b && a.slot === b.slot && a.level === b.level && a.kind === b.kind && a.text === b.text && a.answer === b.answer &&
+  !!a && !!b && a.slot === b.slot && a.level === b.level && a.kind === b.kind && a.text === b.text && (a.code ?? "") === (b.code ?? "") && a.answer === b.answer &&
   a.explanation === b.explanation && JSON.stringify(a.choices ?? []) === JSON.stringify(b.choices ?? []);
 
-export default function QuestionsTab() {
+const KINDS = [
+  ["choice", "Multiple choice"],
+  ["math", "Exact math (π, √, °)"],
+  ["text", "Typed short answer"],
+] as const;
+
+export default function QuestionsTab({ themeId, picker }: { themeId: string; picker: React.ReactNode }) {
   const [data, setData] = useState<ContentData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [checks, setChecks] = useState<Map<string, QuestionCheck>>(new Map());
@@ -27,23 +32,32 @@ export default function QuestionsTab() {
 
   const load = useCallback(async () => {
     try {
-      const d = await call<ContentData>(`/api/teacher/content?theme=${THEME}`);
+      setData(null);
+      const d = await call<ContentData>(`/api/teacher/content?theme=${encodeURIComponent(themeId)}`);
       setData(d);
-      const r = await call<CheckResult>("/api/teacher/content/questions/check", "POST", { theme: THEME, questions: d.mine.questions ?? d.defaults.questions });
+      setNotice(null);
+      const r = await call<CheckResult>("/api/teacher/content/questions/check", "POST", { theme: themeId, questions: d.mine.questions ?? d.defaults.questions });
       setChecks(new Map(r.checks.map((c) => [c.id, c])));
     } catch (e) {
       setError((e as Error).message);
     }
-  }, []);
+  }, [themeId]);
   useEffect(() => {
     void load();
   }, [load]);
 
   /** Saves a whole set; returns the check result (ok false = nothing saved). */
   const saveSet = async (list: Question[]): Promise<CheckResult> => {
-    const r = await call<CheckResult>("/api/teacher/content/questions", "PUT", { theme: THEME, questions: list });
+    const r = await call<CheckResult>("/api/teacher/content/questions", "PUT", { theme: themeId, questions: list });
     if (r.ok) {
-      setData((d) => (d ? { ...d, mine: { ...d.mine, questions: r.questions, updatedAt: Date.now() } } : d));
+      setData((d) =>
+        !d
+          ? d
+          : d.isOwner
+            ? // A world's creator edits its originals
+              { ...d, defaults: { ...d.defaults, questions: r.questions }, ready: !!r.ready, problems: r.problems ?? [] }
+            : { ...d, mine: { ...d.mine, questions: r.questions, updatedAt: Date.now() } },
+      );
       setChecks(new Map(r.checks.map((c) => [c.id, c])));
     }
     return r;
@@ -55,7 +69,7 @@ export default function QuestionsTab() {
   };
 
   const resetAll = async () => {
-    await call(`/api/teacher/content/questions?theme=${THEME}`, "DELETE");
+    await call(`/api/teacher/content/questions?theme=${encodeURIComponent(themeId)}`, "DELETE");
     setConfirmReset(false);
     setNotice("All questions are back to the originals.");
     await load();
@@ -63,7 +77,7 @@ export default function QuestionsTab() {
 
   const download = () => {
     if (!data) return;
-    const csv = questionsToCsv(questions, data.locations, data.mine.settings ?? data.defaults.settings);
+    const csv = questionsToCsv(questions, data.locations, data.mine.settings ?? data.defaults.settings, data.names);
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url;
@@ -80,7 +94,7 @@ export default function QuestionsTab() {
     if (problem) return setNotice(problem);
     const uploaded = rows.flatMap((r) => (r.question ? [r.question] : []));
     const { questions: merged, status } = mergeQuestions(questions, uploaded);
-    const result = await call<CheckResult>("/api/teacher/content/questions/check", "POST", { theme: THEME, questions: merged });
+    const result = await call<CheckResult>("/api/teacher/content/questions/check", "POST", { theme: themeId, questions: merged });
     setImporting({ fileName: file.name, rows, merged, status, result });
   };
 
@@ -91,21 +105,28 @@ export default function QuestionsTab() {
   const added = questions.filter((q) => !defaultsById.has(q.id)).length;
   const warningCount = [...checks.values()].filter((c) => c.warnings.length).length;
   const byLevel = (slot: string, level: Level) => questions.filter((q) => q.slot === slot && q.level === level);
-  const nextBackupId = () => {
+  const nextId = (prefix: string) => {
     for (let n = 1; ; n++) {
-      const id = `T-B${String(n).padStart(2, "0")}`;
+      const id = `${prefix}${String(n).padStart(2, "0")}`;
       if (!questions.some((q) => q.id === id)) return id;
     }
   };
+  const nextBackupId = () => nextId("T-B");
+  const blank = (slot: string, level: Level, id: string): Question => ({
+    id, slot, level, kind: "choice", text: "", choices: ["", "", "", ""], answer: "", explanation: "",
+  });
+  const icon = (type: string) => <img className="qe-icon" src={`/icons/${data.icons[type] ?? type}.svg`} alt="" />;
 
   return (
     <main className="tp-main">
+      {picker}
       <div className="tp-title-row">
         <div>
           <h1>Questions · {data.themeName}</h1>
           <p className="tp-sub">
-            Your questions are used by all your class codes. Changes apply to rooms created after you save; a match already running
-            keeps its questions.
+            {data.isOwner
+              ? "You made this world: these are its original questions. Other teachers who use it start from them, and your later fixes reach every question they haven't edited."
+              : "Your questions are used by all your class codes. Changes apply to rooms created after you save; a match already running keeps its questions."}
           </p>
         </div>
         <div className="tp-actions">
@@ -129,6 +150,24 @@ export default function QuestionsTab() {
         </div>
       </div>
 
+      {data.isOwner && (
+        <div className={`tp-ready ${data.ready ? "tp-ready-ok" : ""}`}>
+          {data.ready ? (
+            <b>✓ Ready to play: every location has its 3 questions and there are enough backups.</b>
+          ) : (
+            <>
+              <b>Not ready to play yet:</b>
+              <ul>
+                {data.problems.slice(0, 8).map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+                {data.problems.length > 8 && <li>…and {data.problems.length - 8} more</li>}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+      {!data.isOwner && (
       <div className="tp-status">
         {data.mine.questions ? (
           <>
@@ -162,26 +201,39 @@ export default function QuestionsTab() {
             </button>
           ))}
       </div>
+      )}
       {notice && <p className="tp-notice">{notice}</p>}
 
       <div className="qe-grid">
         {data.locations.map((l) => (
           <section key={l.id} className="qe-loc">
             <h2>
-              {TYPE_ICON[l.type]} {TYPE_NAME[l.type]} · <span className="qe-angle">{l.label}</span>
+              {icon(l.type)} {nameOf(l.type, data.names)} · <span className="qe-angle">{l.label}</span>
             </h2>
-            {LEVELS.map((lv) =>
-              byLevel(l.id, lv).map((q) => (
+            {LEVELS.map((lv) => {
+              const here = byLevel(l.id, lv);
+              if (!here.length) {
+                return (
+                  <div key={lv} className="qe-row qe-missing">
+                    <span className={`rv-level rv-level-${lv}`}>{LEVEL_NAMES[lv]}</span>
+                    <div className="qe-text">No question yet</div>
+                    <button className="tp-link" onClick={() => setEditing({ q: blank(l.id, lv, nextId("Q-")), isNew: true })}>
+                      + Add
+                    </button>
+                  </div>
+                );
+              }
+              return here.map((q) => (
                 <QuestionRow key={q.id} q={q} check={checks.get(q.id)} edited={!!data.mine.questions && !sameQuestion(q, defaultsById.get(q.id))} onEdit={() => setEditing({ q, isNew: false })} />
-              )),
-            )}
+              ));
+            })}
           </section>
         ))}
       </div>
 
       {(["backup-living", "backup-treasure"] as const).map((pool) => (
         <section key={pool} className="qe-backups">
-          <h2>{BACKUP_NAMES[pool]}</h2>
+          <h2>{backupName(pool, data.names)}</h2>
           <p className="tp-sub">
             Used after a wrong answer, at the same level. Keep at least {data.minBackups} per level. A backup is never asked at a location
             whose angle is in its question or answer.
@@ -201,7 +253,7 @@ export default function QuestionsTab() {
                       check={checks.get(q.id)}
                       edited={!!data.mine.questions && !sameQuestion(q, defaultsById.get(q.id))}
                       onEdit={() => setEditing({ q, isNew: false })}
-                      onDelete={list.length > data.minBackups ? () => void removeBackup(q) : undefined}
+                      onDelete={list.length > data.minBackups || data.isOwner ? () => void removeBackup(q) : undefined}
                       hideLevel
                     />
                   ))}
@@ -209,7 +261,7 @@ export default function QuestionsTab() {
                     className="tp-link qe-add"
                     onClick={() =>
                       setEditing({
-                        q: { id: nextBackupId(), slot: pool, level: lv, kind: "choice", text: "", choices: ["", "", "", ""], answer: "", explanation: "" },
+                        q: blank(pool, lv, nextBackupId()),
                         isNew: true,
                       })
                     }
@@ -269,7 +321,8 @@ function QuestionRow(props: { q: Question; check?: QuestionCheck; edited: boolea
       <div className="qe-text">
         <div>{q.text}</div>
         <small>
-          {q.kind === "choice" ? "Multiple choice" : "Exact math"} · Answer: <b>{q.kind === "choice" ? q.choices?.[0] : q.answer}</b>
+          {q.kind === "choice" ? "Multiple choice" : q.kind === "math" ? "Exact math" : "Short answer"}
+          {q.code ? " · with code" : ""} · Answer: <b>{q.kind === "choice" ? q.choices?.[0] : q.answer}</b>
           {props.edited && <span className="qe-edited">Edited</span>}
           {check?.warnings.length ? <span className="qe-warn" title={check.warnings.join(" ")}>⚠ {check.warnings[0]}</span> : null}
         </small>
@@ -313,7 +366,7 @@ function EditDialog(props: {
   const [warnings, setWarnings] = useState<string[]>([]);
   const [warned, setWarned] = useState(false);
   const [busy, setBusy] = useState(false);
-  const where = locationLabel(q.slot, data.locations);
+  const where = locationLabel(q.slot, data.locations, data.names);
   const loc = data.locations.find((l) => l.id === q.slot);
   const settings = data.mine.settings ?? data.defaults.settings;
 
@@ -328,6 +381,7 @@ function EditDialog(props: {
   };
   const built = (): Question => {
     const out: Question = { id: q.id, slot: q.slot, level: q.level, kind: q.kind, text: q.text, answer: q.answer, explanation: q.explanation };
+    if (q.code?.trim()) out.code = q.code;
     if (q.kind === "choice") {
       out.choices = q.choices ?? ["", "", "", ""];
       out.answer = out.choices[0];
@@ -342,7 +396,7 @@ function EditDialog(props: {
       const list = listWith(built());
       const checked = await call<CheckResult>("/api/teacher/content/questions/check", "POST", { theme: data.themeId, questions: list });
       const mine = checked.checks.find((c) => c.id === q.id);
-      const errs = [...(mine?.errors ?? []), ...checked.setErrors];
+      const errs = [...(mine?.errors ?? []), ...(checked.setErrorsBlock === false ? [] : checked.setErrors)];
       setProblems(errs);
       setWarnings(mine?.warnings ?? []);
       if (errs.length) return;
@@ -351,7 +405,7 @@ function EditDialog(props: {
         return;
       }
       const r = await props.onSave(list);
-      if (!r.ok) setProblems([...(r.checks.find((c) => c.id === q.id)?.errors ?? []), ...r.setErrors]);
+      if (!r.ok) setProblems([...(r.checks.find((c) => c.id === q.id)?.errors ?? []), ...(r.setErrorsBlock === false ? [] : r.setErrors)]);
     } catch (e) {
       setProblems([(e as Error).message]);
     } finally {
@@ -359,7 +413,7 @@ function EditDialog(props: {
     }
   };
 
-  const reward = loc ? pointsFor(loc.type, q.level, settings) : "Same as the question it replaces";
+  const reward = loc ? pointsFor(loc.type, q.level, settings, data.names) : "Same as the question it replaces";
   return (
     <div className="qe-overlay" role="dialog" aria-modal="true">
       <div className="qe-dialog">
@@ -374,13 +428,13 @@ function EditDialog(props: {
             Close
           </button>
         </div>
-        {loc && <p className="qe-rule">Don't ask about {loc.label} (or an angle in the same spot): it's this location's own angle.</p>}
+        {loc?.angle && <p className="qe-rule">Don't ask about {loc.label} (or an angle in the same spot): it's this location's own angle.</p>}
 
         <label className="qe-label">Answer type</label>
         <div className="qe-kind">
-          {(["choice", "math"] as const).map((k) => (
+          {KINDS.map(([k, label]) => (
             <button key={k} className={`theme-card ${q.kind === k ? "theme-card-on" : ""}`} onClick={() => set({ kind: k })}>
-              {k === "choice" ? "Multiple choice" : "Exact math (typed)"}
+              {label}
             </button>
           ))}
         </div>
@@ -389,6 +443,31 @@ function EditDialog(props: {
           Question
         </label>
         <textarea id="qe-text" className="start-input qe-textarea" rows={2} maxLength={300} value={q.text} onChange={(e) => set({ text: e.target.value })} />
+
+        <label className="qe-label" htmlFor="qe-code">
+          Code <span>(optional: shown under the question in a code box, line breaks and indents kept)</span>
+        </label>
+        <textarea
+          id="qe-code"
+          className="start-input qe-textarea qe-code"
+          rows={q.code ? Math.min(12, q.code.split("\n").length + 1) : 2}
+          maxLength={1500}
+          spellCheck={false}
+          value={q.code ?? ""}
+          placeholder={"for (int i = 0; i < 3; i++) {\n    System.out.print(i + \" \");\n}"}
+          onChange={(e) => set({ code: e.target.value })}
+          onKeyDown={(e) => {
+            // Tab indents inside the code box
+            if (e.key === "Tab") {
+              e.preventDefault();
+              const el = e.currentTarget;
+              const at = el.selectionStart;
+              const v = el.value;
+              set({ code: v.slice(0, at) + "    " + v.slice(el.selectionEnd) });
+              requestAnimationFrame(() => el.setSelectionRange(at + 4, at + 4));
+            }
+          }}
+        />
 
         {q.kind === "choice" ? (
           <div className="qe-choices">
@@ -399,6 +478,16 @@ function EditDialog(props: {
               </div>
             ))}
             <p className="qe-hint">Students see the four choices in a random order.</p>
+          </div>
+        ) : q.kind === "text" ? (
+          <div>
+            <label className="qe-label" htmlFor="qe-answer">
+              Answer students type
+            </label>
+            <input id="qe-answer" className="start-input qe-correct qe-mono" maxLength={60} value={q.answer} onChange={(e) => set({ answer: e.target.value })} />
+            <p className="qe-hint">
+              A number or a short output, like 12 or 0 1 2. Extra spaces and capital letters are ignored; everything else must match.
+            </p>
           </div>
         ) : (
           <div>
@@ -453,10 +542,15 @@ function EditDialog(props: {
   );
 }
 
-function pointsFor(type: string, level: Level, s: ContentData["defaults"]["settings"]) {
+function backupName(pool: string, names: Record<string, string>) {
+  if (pool === "backup-treasure") return `Backups for ${nameOf("treasure", names).toLowerCase()}`;
+  return `Backups for ${nameOf("food", names).toLowerCase()}, ${nameOf("water", names).toLowerCase()} and ${nameOf("shelter", names).toLowerCase()}`;
+}
+
+function pointsFor(type: string, level: Level, s: ContentData["defaults"]["settings"], names: Record<string, string>) {
   const i = LEVELS.indexOf(level);
-  if (type === "treasure") return `+${s.points.treasure[i]} treasure`;
-  if (type === "shelter") return `${s.points.shelter[i] ? `+${s.points.shelter[i]} living` : "0 points"}${i === 0 ? ", and shelter for the whole match" : ""}`;
+  if (type === "treasure") return `+${s.points.treasure[i]} ${nameOf("treasure", names).toLowerCase()}`;
+  if (type === "shelter") return `${s.points.shelter[i] ? `+${s.points.shelter[i]} living` : "0 points"}${i === 0 ? `, and ${nameOf("shelter", names).toLowerCase()} for the whole match` : ""}`;
   return `${s.points.supply[i] ? `+${s.points.supply[i]} living` : "0 points"}, +${s.suppliesPerQuestion} supply`;
 }
 
@@ -475,7 +569,8 @@ function ImportDialog(props: {
   const byId = new Map(result.checks.map((c) => [c.id, c]));
   const unreadable = rows.filter((r) => r.problem);
   const changed = rows.filter((r) => r.question && status.get(r.question.id) !== "same");
-  const errorCount = result.setErrors.length + result.checks.filter((c) => c.errors.length).length + unreadable.length;
+  const setBlocking = result.setErrorsBlock === false ? [] : result.setErrors;
+  const errorCount = setBlocking.length + result.checks.filter((c) => c.errors.length).length + unreadable.length;
   return (
     <div className="qe-overlay" role="dialog" aria-modal="true">
       <div className="qe-dialog qe-import">
@@ -495,14 +590,14 @@ function ImportDialog(props: {
         ) : (
           <p className="tp-sub">Nothing is saved until you click Save these questions. Questions not in the file stay as they are.</p>
         )}
-        {(result.setErrors.length > 0 || unreadable.length > 0) && (
+        {(setBlocking.length > 0 || unreadable.length > 0) && (
           <ul className="qe-problems">
             {unreadable.map((r) => (
               <li key={r.line}>
                 Row {r.line}: {r.problem}
               </li>
             ))}
-            {result.setErrors.map((e) => (
+            {setBlocking.map((e) => (
               <li key={e}>{e}</li>
             ))}
           </ul>
@@ -530,7 +625,7 @@ function ImportDialog(props: {
                       <td>{r.line}</td>
                       <td>{q.id}</td>
                       <td>
-                        {locationLabel(q.slot, data.locations)} · {LEVEL_NAMES[q.level]}
+                        {locationLabel(q.slot, data.locations, data.names)} · {LEVEL_NAMES[q.level]}
                       </td>
                       <td>
                         {q.text}

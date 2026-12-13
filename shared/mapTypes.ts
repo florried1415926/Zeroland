@@ -11,10 +11,13 @@ export interface MapLocation {
   y: number;
 }
 
+/** A blocked area: a circle (r) or a rectangle (w × h), both centred on x, y. */
 export interface Obstacle {
   x: number;
   y: number;
-  r: number;
+  r?: number;
+  w?: number;
+  h?: number;
 }
 
 export interface MapData {
@@ -29,4 +32,27 @@ export interface MapData {
   spawn: { margin: number };
   locations: MapLocation[];
   obstacles: Obstacle[];
+  /** Teachers' worlds: their own names for the four location types (e.g. "Gold" for treasure). */
+  names?: Partial<Record<ResourceType, string>>;
+  /** Teachers' worlds: an icon from ICON_KEYS for each location type. */
+  icons?: Partial<Record<ResourceType, string>>;
+  /** Teachers' worlds: the game draws the gathering place and podium (built-in pictures already have them). */
+  drawGathering?: boolean;
+  /** Teachers' worlds: who made it and whether other teachers can use it. */
+  ownerUid?: string;
 }
+
+export const RESOURCE_TYPES: ResourceType[] = ["food", "water", "shelter", "treasure"];
+export const DEFAULT_TYPE_NAMES: Record<ResourceType, string> = { food: "Food", water: "Water", shelter: "Shelter", treasure: "Treasure" };
+/** Built-in location icons (client/public/icons/<key>.svg) */
+export const ICON_KEYS = [
+  "food", "apple", "pizza", "coffee", "water", "cup", "bottle", "battery",
+  "shelter", "house", "server", "umbrella", "treasure", "gold", "gem", "trophy",
+];
+/** The name a world uses for a location type ("Gold"), and the same in a sentence ("gold"). */
+export const typeName = (map: Pick<MapData, "names"> | null | undefined, t: ResourceType) => map?.names?.[t]?.trim() || DEFAULT_TYPE_NAMES[t];
+export const typeWord = (map: Pick<MapData, "names"> | null | undefined, t: ResourceType) => typeName(map, t).toLowerCase();
+export const typeIcon = (map: Pick<MapData, "icons"> | null | undefined, t: ResourceType) => {
+  const key = map?.icons?.[t];
+  return key && ICON_KEYS.includes(key) ? key : t;
+};

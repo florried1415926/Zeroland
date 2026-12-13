@@ -10,6 +10,20 @@ export type CheckResult =
 
 const EPS = 1e-9;
 
+/**
+ * Typed short answers (e.g. a loop's output "0 1 2", or "12"): compared ignoring extra spaces and capitals,
+ * and treating curly quotes and dashes as plain ones.
+ */
+export function normalizeText(input: string): string {
+  return input
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201c\u201d]/g, '"')
+    .replace(/[−–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
 /** Turns the different ways of typing into one spelling. */
 export function normalizeAnswer(input: string): string {
   return input

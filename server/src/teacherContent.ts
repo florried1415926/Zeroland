@@ -5,14 +5,49 @@
 import { checkMathAnswer, evaluateExact, normalizeAnswer } from "./answers.js";
 import { LEVELS, type Level, type Question, type Theme } from "./content.js";
 import { DEFAULT_SETTINGS, type GameSettings } from "./settings.js";
-import type { MapLocation } from "../../shared/mapTypes.js";
+import { typeName, typeWord, type MapLocation } from "../../shared/mapTypes.js";
 
 export interface TeacherContent {
   /** A full set of settings, or none = the originals */
   settings?: GameSettings;
-  /** A full set of questions, or none = the originals */
+  /**
+   * The teacher's changes to the world's original questions: edited or added questions, and removed ids.
+   * Questions the teacher didn't touch follow the originals, so a world creator's later fixes reach them.
+   */
+  questionOverrides?: Question[];
+  removedIds?: string[];
+  /** Before Milestone 12: a full copy of the questions (read as changes against the originals) */
   questions?: Question[];
   updatedAt: number;
+}
+
+const sameQuestion = (a: Question, b: Question) =>
+  a.slot === b.slot && a.level === b.level && a.kind === b.kind && a.text === b.text && (a.code ?? "") === (b.code ?? "") &&
+  a.answer === b.answer && a.explanation === b.explanation && JSON.stringify(a.choices ?? []) === JSON.stringify(b.choices ?? []);
+
+/** A teacher's whole list, stored as changes against the originals. */
+export function toOverrides(originals: Question[], list: Question[]) {
+  const byId = new Map(originals.map((q) => [q.id, q]));
+  const ids = new Set(list.map((q) => q.id));
+  return {
+    questionOverrides: list.filter((q) => !byId.has(q.id) || !sameQuestion(q, byId.get(q.id)!)),
+    removedIds: originals.filter((q) => !ids.has(q.id)).map((q) => q.id),
+  };
+}
+
+/** The questions a teacher's classes get: the originals with the teacher's changes (null = no changes). */
+export function effectiveQuestions(originals: Question[], c: TeacherContent | null): Question[] | null {
+  if (!c) return null;
+  let overrides = c.questionOverrides;
+  let removed = c.removedIds;
+  if (!overrides && c.questions?.length) ({ questionOverrides: overrides, removedIds: removed } = toOverrides(originals, c.questions));
+  if (!overrides?.length && !removed?.length) return null;
+  const changed = new Map((overrides ?? []).map((q) => [q.id, q]));
+  const gone = new Set(removed ?? []);
+  const out = originals.filter((q) => !gone.has(q.id)).map((q) => changed.get(q.id) ?? q);
+  const have = new Set(out.map((q) => q.id));
+  for (const q of overrides ?? []) if (!have.has(q.id)) out.push(q);
+  return out;
 }
 
 export const BACKUP_SLOTS = ["backup-living", "backup-treasure"] as const;
@@ -124,6 +159,18 @@ export interface QuestionCheck {
 
 const clean = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
 
+/** Code keeps its line breaks and indents: tabs become 4 spaces, trailing spaces and blank first/last lines go. */
+export function cleanCode(v: unknown): string {
+  return String(v ?? "")
+    .replace(/\r\n?/g, "\n")
+    .replace(/\t/g, "    ")
+    .split("\n")
+    .map((line) => line.replace(/\s+$/, ""))
+    .join("\n")
+    .replace(/^\n+|\n+$/g, "")
+    .slice(0, 1500);
+}
+
 /**
  * Checks a whole question set for a theme: every location keeps one question per level, each backup pool keeps
  * at least MIN_BACKUPS per level, answers are readable, choices are complete. Returns the cleaned set (backups
@@ -151,8 +198,8 @@ export function checkQuestions(input: unknown, theme: Theme): { questions: Quest
     if (!slots.has(slot)) errors.push("Unknown location.");
     const level = r.level as Level;
     if (!LEVELS.includes(level)) errors.push("The level must be fundamental, medium or hard.");
-    const kind = r.kind === "math" ? "math" : r.kind === "choice" ? "choice" : null;
-    if (!kind) errors.push("The answer type must be multiple choice or exact math.");
+    const kind = r.kind === "math" || r.kind === "choice" || r.kind === "text" ? r.kind : null;
+    if (!kind) errors.push("The answer type must be multiple choice, exact math or a typed short answer.");
     const text = clean(r.text, 300);
     if (!text) errors.push("The question is empty.");
     const explanation = clean(r.explanation, 600);
@@ -165,6 +212,8 @@ export function checkQuestions(input: unknown, theme: Theme): { questions: Quest
       if (choices.length !== 4 || choices.some((c) => !c)) errors.push("Multiple choice needs the correct answer and 3 wrong choices.");
       else if (new Set(choices.map((c) => normalizeAnswer(c))).size !== 4) errors.push("The 4 choices must all be different.");
       answer = choices[0] ?? "";
+    } else if (kind === "text") {
+      if (!answer) errors.push("Type the answer students must type.");
     } else if (kind === "math") {
       if (!answer) errors.push("Type the exact answer.");
       else {
@@ -179,11 +228,14 @@ export function checkQuestions(input: unknown, theme: Theme): { questions: Quest
     // A location's own angle should never be the question (warn: the teacher decides).
     const loc = locations.find((l) => l.id === slot);
     // The question and its correct answer both count: neither should be the location's angle.
-    const mentioned = text ? locationsMentioned(`${text} ${answer}`, locations) : [];
+    const mentioned = text ? locationsMentioned(`${text} ${r.code ?? ""} ${answer}`, locations) : [];
     if (loc && mentioned.includes(loc.id)) {
       warnings.push(`The question or its answer uses ${loc.label} (or an angle in the same spot), which is this location's own angle.`);
     }
+    const code = cleanCode(r.code);
+    if (code.split("\n").length > 30) errors.push("Keep the code to 30 lines or fewer.");
     const q: Question = { id, slot, level, kind: kind ?? "choice", text, answer, explanation };
+    if (code) q.code = code;
     if (choices) q.choices = choices;
     // Backups are never asked at a location whose angle they mention.
     if (slot.startsWith("backup-") && mentioned.length) q.avoidAt = mentioned;
@@ -195,14 +247,16 @@ export function checkQuestions(input: unknown, theme: Theme): { questions: Quest
   for (const l of locations) {
     for (const lv of LEVELS) {
       const n = questions.filter((q) => q.slot === l.id && q.level === lv).length;
-      if (n !== 1) setErrors.push(`${l.label} (${l.type}) needs exactly one ${lv} question (it has ${n}).`);
+      if (n !== 1) setErrors.push(`${l.label} (${typeName(theme.map, l.type)}) needs exactly one ${lv} question (it has ${n}).`);
     }
   }
   for (const pool of BACKUP_SLOTS) {
     for (const lv of LEVELS) {
       const n = questions.filter((q) => q.slot === pool && q.level === lv).length;
       if (n < MIN_BACKUPS) {
-        setErrors.push(`Keep at least ${MIN_BACKUPS} ${lv} backup questions for ${pool === "backup-treasure" ? "treasure" : "food, water and shelter"} (there are ${n}).`);
+        const m = theme.map;
+        const what = pool === "backup-treasure" ? typeWord(m, "treasure") : `${typeWord(m, "food")}, ${typeWord(m, "water")} and ${typeWord(m, "shelter")}`;
+        setErrors.push(`Keep at least ${MIN_BACKUPS} ${lv} backup questions for ${what} (there are ${n}).`);
       }
     }
   }

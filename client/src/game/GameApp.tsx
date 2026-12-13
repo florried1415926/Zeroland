@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Phaser from "phaser";
 import { Client, type Room } from "@colyseus/sdk";
-import type { MapData } from "../../../shared/mapTypes";
+import { typeIcon, typeName, typeWord, type MapData } from "../../../shared/mapTypes";
 import type { CancelledMsg, CheckpointMsg, DeniedMsg, InvalidMsg, PositionMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol";
 import unitCircleMap from "../../../shared/maps/unit-circle.json";
 import { SERVER_URL } from "../net";
@@ -15,7 +15,39 @@ import "./GameApp.css";
 const LEFT_BEHIND_CODE = 4101;
 
 // The worlds students can pick from. (From Milestone 10 the teacher's themes will be listed here.)
-const THEMES: { id: string; name: string; map: MapData }[] = [{ id: "unit-circle", name: "Unit Circle World", map: unitCircleMap as MapData }];
+/** Maps by world id: built-in ones come with the page, teachers' worlds are fetched from the server. */
+const maps = new Map<string, MapData>([["unit-circle", unitCircleMap as MapData]]);
+const DEFAULT_MAP = unitCircleMap as MapData;
+const mapOf = (id: string) => maps.get(id) ?? null;
+async function loadMap(id: string): Promise<MapData | null> {
+  const known = maps.get(id);
+  if (known) return known;
+  try {
+    const res = await fetch(`/api/worlds/${encodeURIComponent(id)}/map`);
+    if (!res.ok) return null;
+    const { map } = (await res.json()) as { map: MapData };
+    maps.set(id, map);
+    return map;
+  } catch {
+    return null;
+  }
+}
+interface WorldChoice {
+  id: string;
+  name: string;
+  owner?: string;
+}
+const BUILT_IN: WorldChoice[] = [{ id: "unit-circle", name: "Unit Circle World" }];
+/** The map of the room's world (Unit Circle World until a teacher's map has arrived). */
+const mapFor = (view: View) => mapOf(view.themeId) ?? DEFAULT_MAP;
+const words = (map: MapData) => ({
+  food: typeWord(map, "food"),
+  water: typeWord(map, "water"),
+  shelter: typeWord(map, "shelter"),
+  treasure: typeWord(map, "treasure"),
+  Treasure: typeName(map, "treasure"),
+  Shelter: typeName(map, "shelter"),
+});
 
 interface LobbyPlayer {
   id: string;
@@ -184,7 +216,12 @@ export default function GameApp() {
       return "";
     }
   });
-  const [themeId, setThemeId] = useState(THEMES[0].id);
+  const [themeId, setThemeId] = useState("unit-circle");
+  /** Worlds a new room can use: built-in ones, plus the class code's teacher's worlds */
+  const [worlds, setWorlds] = useState<WorldChoice[]>(BUILT_IN);
+  const [classFound, setClassFound] = useState<string | null | undefined>(undefined);
+  /** Counts up when a teacher's map arrives, so the game can start with it */
+  const [mapsLoaded, setMapsLoaded] = useState(0);
   const [code, setCode] = useState("");
   /** Optional: the teacher's class code, so the results go to them. Remembered on this computer. */
   const [classCode, setClassCode] = useState(() => {
@@ -267,7 +304,7 @@ export default function GameApp() {
       room?.leave();
       roomRef.current = null;
       const msg = String((e as Error)?.message ?? "");
-      const classProblem = /CLASS_CODE: (.*)/.exec(msg)?.[1];
+      const classProblem = /(?:CLASS_CODE|WORLD): (.*)/.exec(msg)?.[1];
       if (how === "create" && classProblem) setError(classProblem);
       else if (how === "join" && /not found|invalid|no rooms|disposed/i.test(msg)) setError(`There's no room with the code ${roomCode}. Check the code with the person who made it. (If the game server restarted, older rooms are gone: make a new one.)`);
       else if (how === "join" && /locked|started|full/i.test(msg))
@@ -422,9 +459,14 @@ export default function GameApp() {
     const me = (room.state as any)?.players?.get?.(room.sessionId);
     if (!me) return;
     gameRoundRef.current = (room.state as any).round ?? 0;
-    const theme = THEMES.find((t) => t.id === (room.state as any).themeId) ?? THEMES[0];
+    const map = mapOf((room.state as any).themeId);
+    if (!map) {
+      // A teacher's world: fetch its map first, then come back here.
+      void loadMap((room.state as any).themeId).then((m) => m && setMapsLoaded((n) => n + 1));
+      return;
+    }
     const scene = new WorldScene({
-      map: theme.map,
+      map,
       playerName: me.name,
       playerColor: me.color,
       start: { x: me.x, y: me.y },
@@ -458,7 +500,37 @@ export default function GameApp() {
       scale: { mode: Phaser.Scale.RESIZE, width: "100%", height: "100%" },
       scene,
     });
-  }, [playing, round]);
+  }, [playing, round, mapsLoaded]);
+
+  // The worlds the start screen offers: built-in, plus the class code's teacher's worlds (checked as it's typed).
+  useEffect(() => {
+    if (screen === "room") return;
+    const compact = classCode.replace(/[\s-]/g, "");
+    if (compact && compact.length !== 8) {
+      setWorlds(BUILT_IN);
+      setClassFound(undefined);
+      return;
+    }
+    let stop = false;
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/worlds/available${compact ? `?classCode=${encodeURIComponent(compact)}` : ""}`);
+        const out = (await res.json()) as { worlds: WorldChoice[]; className: string | null };
+        if (stop) return;
+        setWorlds(out.worlds?.length ? out.worlds : BUILT_IN);
+        setClassFound(compact ? out.className : undefined);
+      } catch {
+        if (!stop) setWorlds(BUILT_IN);
+      }
+    }, 300);
+    return () => {
+      stop = true;
+      clearTimeout(t);
+    };
+  }, [classCode, screen]);
+  useEffect(() => {
+    if (!worlds.some((w) => w.id === themeId)) setThemeId(worlds[0]?.id ?? "unit-circle");
+  }, [worlds, themeId]);
 
   useEffect(
     () => () => {
@@ -532,7 +604,7 @@ export default function GameApp() {
           <div className="start-section">
             <div className="start-section-title">Make a new room</div>
             <div className="theme-list" role="radiogroup" aria-label="World">
-              {THEMES.map((t) => (
+              {worlds.map((t) => (
                 <button
                   key={t.id}
                   role="radio"
@@ -541,6 +613,7 @@ export default function GameApp() {
                   onClick={() => setThemeId(t.id)}
                 >
                   {t.name}
+                  {t.owner && <small className="theme-owner">by {t.owner}</small>}
                 </button>
               ))}
             </div>
@@ -557,6 +630,11 @@ export default function GameApp() {
               spellCheck={false}
               onChange={(e) => setClassCode(e.target.value.toUpperCase().replace(/[^A-Z0-9 -]/g, ""))}
             />
+            {classFound !== undefined && (
+              <div className={`class-found ${classFound ? "" : "class-found-none"}`}>
+                {classFound ? `✓ ${classFound}${worlds.length > BUILT_IN.length ? ": your teacher's worlds are listed above" : ""}` : "No class with this code"}
+              </div>
+            )}
             <button className="primary start-button" disabled={busy || !name.trim()} onClick={() => enter("create")}>
               Create a room
             </button>
@@ -679,7 +757,7 @@ export default function GameApp() {
 
       {view.phase === "return" && (
         <div className="return-banner" role="alert">
-          <div className="return-title">Head back to the {theme(view).map.playground.name}!</div>
+          <div className="return-title">Head back to the {mapFor(view).playground.name}!</div>
           <div>
             Everyone is teleported there in <strong>{clock(Math.max(0, view.remainingMs - view.teleportLeftMs))}</strong> · No new questions
           </div>
@@ -693,7 +771,7 @@ export default function GameApp() {
             <span className="score-value">{me.living}</span>
           </div>
           <div className="score-row">
-            <span className="score-label">Treasure</span>
+            <span className="score-label">{words(mapFor(view)).Treasure}</span>
             <span className="score-value">{me.treasure}</span>
           </div>
           <div className="score-row score-total">
@@ -701,15 +779,20 @@ export default function GameApp() {
             <span className="score-value">{total}</span>
           </div>
           <div className="score-items">
-            <span title="Supplies (food and water)">
-              <img src="/icons/food.svg" alt="" width={20} height={20} /> {me.supplies} {me.supplies === 1 ? "supply" : "supplies"}
+            <span title={`Supplies (${words(mapFor(view)).food} and ${words(mapFor(view)).water})`}>
+              <img src={`/icons/${typeIcon(mapFor(view), "food")}.svg`} alt="" width={20} height={20} /> {me.supplies} {me.supplies === 1 ? "supply" : "supplies"}
             </span>
-            <span title="Shelter" className={me.hasShelter ? "" : "missing"}>
-              <img src="/icons/shelter.svg" alt="" width={20} height={20} /> {me.hasShelter ? "Shelter ✓" : "No shelter"}
+            <span title={words(mapFor(view)).Shelter} className={me.hasShelter ? "" : "missing"}>
+              <img src={`/icons/${typeIcon(mapFor(view), "shelter")}.svg`} alt="" width={20} height={20} />{" "}
+              {me.hasShelter ? `${words(mapFor(view)).Shelter} ✓` : `No ${words(mapFor(view)).shelter}`}
             </span>
           </div>
           <NextCheckpoint view={view} />
-          {me.treasureLocked && <div className="locked-note">🔒 Treasure locked: answer a food, water or shelter question</div>}
+          {me.treasureLocked && (
+            <div className="locked-note">
+              🔒 {words(mapFor(view)).Treasure} locked: answer a {words(mapFor(view)).food}, {words(mapFor(view)).water} or {words(mapFor(view)).shelter} question
+            </div>
+          )}
         </div>
       )}
 
@@ -732,6 +815,8 @@ export default function GameApp() {
       {question && (
         <QuestionModal
           question={question}
+          typeLabel={typeName(mapFor(view), question.type)}
+          icon={typeIcon(mapFor(view), question.type)}
           result={result}
           invalid={invalid}
           waiting={waiting}
@@ -784,9 +869,6 @@ function ConnectionNotice({ state }: { state: "reconnecting" | "lost" }) {
 }
 
 /** "Next checkpoint at 5:00": what it will do to this player if nothing changes. */
-function theme(view: View) {
-  return THEMES.find((t) => t.id === view.themeId) ?? THEMES[0];
-}
 
 const STAGE_TITLE: Record<string, string> = { third: "Third place", second: "Second place", first: "First place" };
 const STEP_OF: Record<string, number> = { third: 3, second: 2, first: 1 };
@@ -808,7 +890,7 @@ function Ceremony(props: { view: View; myId: string; onSkip(): void; onAgain(): 
       {stage === "gather" && (
         <div className="stage-card">
           <div className="stage-title">Time's up!</div>
-          <div>Everyone is at the {theme(view).map.playground.name}. Counting the scores…</div>
+          <div>Everyone is at the {mapFor(view).playground.name}. Counting the scores…</div>
         </div>
       )}
 
@@ -911,10 +993,12 @@ function MyResult(props: { view: View; mine: FinalRow; onAgain(): void; onLeave(
           {mine.step ? `${MEDAL[mine.step]} ` : ""}
           {mine.total} points{" "}
           <span>
-            ({mine.living} living + {mine.treasure} treasure)
+            ({mine.living} living + {mine.treasure} {words(mapFor(view)).treasure})
           </span>
         </div>
-        <div className="my-cheer">{cheerFor(mine, view.results, view.themeName)}</div>
+        <div className="my-cheer">
+          {cheerFor(mine, view.results, view.themeName, `${words(mapFor(view)).food} and ${words(mapFor(view)).water}`)}
+        </div>
         <div className="my-fact">{factFor(mine)}</div>
         {props.reviewToken ? (
           <a className="my-review" href={reviewUrl(props.reviewToken)} target="_blank" rel="noopener">
@@ -977,7 +1061,9 @@ function NextCheckpoint({ view }: { view: View }) {
     <div className={`cp-next ${willLose ? "cp-warn" : ""}`}>
       <div className="cp-next-title">Next checkpoint at {clock(next)}</div>
       <div>{me.supplies > 0 ? "Uses 1 supply" : `No supply: −${view.supplyPenalty} living`}</div>
-      {shelterToo && <div>{me.hasShelter ? "Shelter check: safe ✓" : `Shelter check: −${view.shelterPenalty} living`}</div>}
+      {shelterToo && (
+        <div>{me.hasShelter ? `${words(mapFor(view)).Shelter} check: safe ✓` : `${words(mapFor(view)).Shelter} check: −${view.shelterPenalty} living`}</div>
+      )}
     </div>
   );
 }
@@ -990,10 +1076,19 @@ function CheckpointCard({ c, view }: { c: CheckpointMsg; view: View }) {
       <div className="cp-card-title">Checkpoint at {c.clock}</div>
       {c.usedSupply && <div>Used 1 supply ✓</div>}
       {c.supplyLoss > 0 && <div>No supply: −{c.supplyLoss} living</div>}
-      {c.shelterOk && <div>Shelter ✓</div>}
-      {c.shelterLoss > 0 && <div>No shelter: −{c.shelterLoss} living</div>}
+      {c.shelterOk && <div>{words(mapFor(view)).Shelter} ✓</div>}
+      {c.shelterLoss > 0 && (
+        <div>
+          No {words(mapFor(view)).shelter}: −{c.shelterLoss} living
+        </div>
+      )}
       {capped && <div className="cp-card-note">(Living points can't go below 0.)</div>}
-      {c.treasureLocked && <div className="cp-card-lock">Living points are 0: treasure is locked until you answer a food, water or shelter question.</div>}
+      {c.treasureLocked && (
+        <div className="cp-card-lock">
+          Living points are 0: {words(mapFor(view)).treasure} is locked until you answer a {words(mapFor(view)).food}, {words(mapFor(view)).water} or{" "}
+          {words(mapFor(view)).shelter} question.
+        </div>
+      )}
     </div>
   );
 }

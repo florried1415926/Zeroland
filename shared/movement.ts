@@ -1,7 +1,7 @@
 // Movement and collision rules, kept free of Phaser so the server can run the
 // same code later to check positions players send.
 
-import type { MapData, MapLocation } from "./mapTypes.js";
+import type { MapData, MapLocation, Obstacle } from "./mapTypes.js";
 
 export const PLAYER_RADIUS = 22;
 export const PLAYER_SPEED = 280; // map pixels per second
@@ -28,15 +28,10 @@ export function resolveCollisions(p: Point, map: MapData): Point {
   for (let pass = 0; pass < 3; pass++) {
     let moved = false;
     for (const o of map.obstacles) {
-      const dx = x - o.x;
-      const dy = y - o.y;
-      const minDist = o.r + PLAYER_RADIUS;
-      const d = Math.hypot(dx, dy);
-      if (d < minDist) {
-        const nx = d === 0 ? 1 : dx / d;
-        const ny = d === 0 ? 0 : dy / d;
-        x = o.x + nx * minDist;
-        y = o.y + ny * minDist;
+      const out = pushOut({ x, y }, o, PLAYER_RADIUS);
+      if (out) {
+        x = out.x;
+        y = out.y;
         moved = true;
       }
     }
@@ -52,7 +47,49 @@ export function isBlocked(p: Point, map: MapData, padding = 0): boolean {
   if (p.x < PLAYER_RADIUS || p.y < PLAYER_RADIUS || p.x > map.width - PLAYER_RADIUS || p.y > map.height - PLAYER_RADIUS) {
     return true;
   }
-  return map.obstacles.some((o) => Math.hypot(p.x - o.x, p.y - o.y) < o.r + PLAYER_RADIUS + padding);
+  return map.obstacles.some((o) => overlaps(p, o, PLAYER_RADIUS + padding));
+}
+
+/** True if a circle of radius `radius` at `p` overlaps the obstacle. */
+export function overlaps(p: Point, o: Obstacle, radius: number): boolean {
+  if (o.w !== undefined && o.h !== undefined) {
+    const cx = Math.min(Math.max(p.x, o.x - o.w / 2), o.x + o.w / 2);
+    const cy = Math.min(Math.max(p.y, o.y - o.h / 2), o.y + o.h / 2);
+    return Math.hypot(p.x - cx, p.y - cy) < radius;
+  }
+  return Math.hypot(p.x - o.x, p.y - o.y) < (o.r ?? 0) + radius;
+}
+
+/** Where a circle of radius `radius` at `p` must move to stop overlapping the obstacle (null = it doesn't overlap). */
+function pushOut(p: Point, o: Obstacle, radius: number): Point | null {
+  if (o.w !== undefined && o.h !== undefined) {
+    const hw = o.w / 2;
+    const hh = o.h / 2;
+    const inside = Math.abs(p.x - o.x) <= hw && Math.abs(p.y - o.y) <= hh;
+    if (inside) {
+      // Centre inside the rectangle: leave by the nearest side.
+      const exits = [
+        { x: o.x - hw - radius, y: p.y, d: p.x - (o.x - hw) },
+        { x: o.x + hw + radius, y: p.y, d: o.x + hw - p.x },
+        { x: p.x, y: o.y - hh - radius, d: p.y - (o.y - hh) },
+        { x: p.x, y: o.y + hh + radius, d: o.y + hh - p.y },
+      ].sort((a, b) => a.d - b.d);
+      return { x: exits[0].x, y: exits[0].y };
+    }
+    const cx = Math.min(Math.max(p.x, o.x - hw), o.x + hw);
+    const cy = Math.min(Math.max(p.y, o.y - hh), o.y + hh);
+    const d = Math.hypot(p.x - cx, p.y - cy);
+    if (d >= radius) return null;
+    return { x: cx + ((p.x - cx) / d) * radius, y: cy + ((p.y - cy) / d) * radius };
+  }
+  const dx = p.x - o.x;
+  const dy = p.y - o.y;
+  const minDist = (o.r ?? 0) + radius;
+  const d = Math.hypot(dx, dy);
+  if (d >= minDist) return null;
+  const nx = d === 0 ? 1 : dx / d;
+  const ny = d === 0 ? 0 : dy / d;
+  return { x: o.x + nx * minDist, y: o.y + ny * minDist };
 }
 
 /** A random open spot for the start of a match: away from obstacles, locations and the playground. */

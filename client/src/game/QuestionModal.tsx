@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import type { QuestionMsg, ResultMsg } from "../../../shared/protocol";
 import MathInput from "./MathInput";
 
-const TYPE_NAMES = { food: "Food", water: "Water", shelter: "Shelter", treasure: "Treasure" } as const;
 const LEVEL_NAMES = { fundamental: "Fundamental", medium: "Medium", hard: "Hard" } as const;
 
 export interface QuestionModalProps {
@@ -16,6 +15,9 @@ export interface QuestionModalProps {
   onClose(): void;
   /** False during the return period: no new questions. */
   allowNext?: boolean;
+  /** The world's name and icon for this location type (e.g. "Gold", "gold") */
+  typeLabel: string;
+  icon: string;
 }
 
 export default function QuestionModal(props: QuestionModalProps) {
@@ -55,10 +57,10 @@ export default function QuestionModal(props: QuestionModalProps) {
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Question">
       <div className={`modal ${treasure ? "modal-treasure" : ""}`}>
         <div className="modal-head">
-          <img src={`/icons/${q.type}.svg`} alt="" width={44} height={44} />
+          <img src={`/icons/${props.icon}.svg`} alt="" width={44} height={44} />
           <div>
             <div className="modal-where">
-              {TYPE_NAMES[q.type]} at {q.locationLabel}
+              {props.typeLabel} at {q.locationLabel}
             </div>
             <div className="modal-level">
               <span className={`level-chip level-${q.level}`}>{LEVEL_NAMES[q.level]}</span>
@@ -74,6 +76,7 @@ export default function QuestionModal(props: QuestionModalProps) {
           <>
             {q.isRetry && <div className="retry-note">Here's a different question at the same level.</div>}
             <div className="question-text">{q.text}</div>
+            {q.code && <pre className="question-code">{q.code}</pre>}
             {q.kind === "choice" && q.choices && (
               <div className="choices">
                 {q.choices.map((c, i) => (
@@ -91,6 +94,32 @@ export default function QuestionModal(props: QuestionModalProps) {
                   </button>
                 ))}
               </div>
+            )}
+            {q.kind === "text" && (
+              <form
+                className="text-answer"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (text.trim()) props.onText(text);
+                }}
+              >
+                <input
+                  className="start-input text-answer-input"
+                  value={text}
+                  maxLength={200}
+                  autoFocus
+                  spellCheck={false}
+                  autoComplete="off"
+                  placeholder="Type your answer"
+                  onChange={(e) => setText(e.target.value)}
+                  disabled={props.waiting}
+                  aria-label="Your answer"
+                />
+                {props.invalid && <div className="invalid">{props.invalid}</div>}
+                <button className="primary" disabled={props.waiting || !text.trim()}>
+                  Submit answer
+                </button>
+              </form>
             )}
             {q.kind === "math" && (
               <>

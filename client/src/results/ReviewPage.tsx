@@ -1,11 +1,11 @@
 // A student's own results for one match: /review/<private link>. Only the questions they attempted.
 import { useEffect, useState } from "react";
 import AttemptList, { LevelChips } from "./AttemptList";
-import { day, when, type PlayerResult } from "./types";
+import { day, nameOf, when, type PlayerResult } from "./types";
 import "./results.css";
 
 interface ReviewData {
-  match: { code: string; themeName: string; startedAt: number; endedAt: number; expiresAt: number; playerCount: number };
+  match: { code: string; themeName: string; startedAt: number; endedAt: number; expiresAt: number; playerCount: number; typeNames?: Record<string, string> | null };
   player: PlayerResult;
 }
 
@@ -76,7 +76,7 @@ export default function ReviewPage({ token }: { token: string }) {
         <div>
           <h1>{player.name}'s answers</h1>
           <div className="rv-points">
-            {player.total} points <span>({player.living} living + {player.treasure} treasure)</span>
+            {player.total} points <span>({player.living} living + {player.treasure} {nameOf("treasure", match.typeNames).toLowerCase()})</span>
           </div>
           <div className="rv-score">
             {right} of {finished.length} {finished.length === 1 ? "question" : "questions"} correct
@@ -85,7 +85,7 @@ export default function ReviewPage({ token }: { token: string }) {
         </div>
       </section>
 
-      <AttemptList attempts={player.attempts} you />
+      <AttemptList attempts={player.attempts} you names={match.typeNames} />
 
       <p className="rv-footnote">These results are kept until {day(match.expiresAt)}. Anyone with this link can see this page, so keep it to yourself.</p>
     </div>

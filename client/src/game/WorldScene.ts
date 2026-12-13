@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import type { MapData, MapLocation, ResourceType } from "../../../shared/mapTypes";
+import { typeIcon, typeName, type MapData, type MapLocation, type ResourceType } from "../../../shared/mapTypes";
 import { PLAYER_RADIUS, nearestLocation, stepMovement } from "../../../shared/movement";
 
 // The map, the player and movement. The server owns positions and scores: this scene
@@ -10,7 +10,6 @@ const VIEW_W = 850; // map pixels visible across the screen (change these two to
 const VIEW_H = 636;
 const SEND_EVERY_MS = 66;
 const RESOURCE_TYPES: ResourceType[] = ["food", "water", "shelter", "treasure"];
-const RESOURCE_NAMES: Record<ResourceType, string> = { food: "Food", water: "Water", shelter: "Shelter", treasure: "Treasure" };
 const FONT = "Inter, system-ui, sans-serif";
 
 export interface OtherPlayer {
@@ -71,13 +70,25 @@ export class WorldScene extends Phaser.Scene {
 
   preload() {
     const { map } = this.opts;
-    this.load.svg("background", map.background, { width: map.width, height: map.height });
-    for (const t of RESOURCE_TYPES) this.load.svg(`icon-${t}`, `/icons/${t}.svg`, { width: 96, height: 96 });
+    // Built-in worlds have an SVG picture; teachers' worlds a JPEG/PNG (or none yet).
+    if (map.background.endsWith(".svg")) this.load.svg("background", map.background, { width: map.width, height: map.height });
+    else if (map.background) this.load.image("background", map.background);
+    for (const t of RESOURCE_TYPES) this.load.svg(`icon-${t}`, `/icons/${typeIcon(map, t)}.svg`, { width: 96, height: 96 });
   }
 
   create() {
     const { map } = this.opts;
-    this.add.image(0, 0, "background").setOrigin(0, 0);
+    if (this.textures.exists("background")) {
+      this.add.image(0, 0, "background").setOrigin(0, 0).setDisplaySize(map.width, map.height);
+    } else {
+      // No picture yet: a plain dark ground with a faint grid.
+      const g = this.add.graphics();
+      g.fillStyle(0x1e1f26, 1).fillRect(0, 0, map.width, map.height);
+      g.lineStyle(2, 0xffffff, 0.05);
+      for (let x = 0; x <= map.width; x += 120) g.lineBetween(x, 0, x, map.height);
+      for (let y = 0; y <= map.height; y += 120) g.lineBetween(0, y, map.width, y);
+    }
+    if (map.drawGathering) this.drawGathering();
 
     for (const loc of map.locations) this.drawLocation(loc);
     this.makeNearBanner();
@@ -288,12 +299,40 @@ export class WorldScene extends Phaser.Scene {
     const lx = loc.x + Math.cos(ang) * 100;
     const ly = loc.y + Math.sin(ang) * 100;
     const pill = this.add.graphics();
-    pill.fillStyle(loc.type === "treasure" ? 0xfff3b0 : 0xffffff, 0.95);
-    pill.fillRoundedRect(lx - 62, ly - 24, 124, 48, 24);
-    this.add
-      .text(lx, ly, loc.label, { fontFamily: FONT, fontSize: "30px", fontStyle: "bold", color: "#2b2b2b" })
+    const label = this.add
+      .text(lx, ly, loc.label, { fontFamily: FONT, fontSize: loc.label.length > 10 ? "24px" : "30px", fontStyle: "bold", color: "#2b2b2b" })
       .setOrigin(0.5)
       .setResolution(2);
+    const w = Math.max(124, label.width + 36);
+    pill.fillStyle(loc.type === "treasure" ? 0xfff3b0 : 0xffffff, 0.95);
+    pill.fillRoundedRect(lx - w / 2, ly - 24, w, 48, 24);
+    label.setDepth(1);
+  }
+
+  /** Teachers' worlds: the gathering place, its name and the podium (built-in pictures already show them). */
+  private drawGathering() {
+    const { playground: g, podium } = this.opts.map;
+    const area = this.add.graphics();
+    area.fillStyle(0xffffff, 0.14).fillCircle(g.x, g.y, g.r);
+    area.lineStyle(8, 0xf2c94c, 0.9).strokeCircle(g.x, g.y, g.r);
+    area.lineStyle(3, 0xffffff, 0.5).strokeCircle(g.x, g.y, g.r - 14);
+    const steps: [{ x: number; y: number }, string, number, number][] = [
+      [podium.second, "2", 0xc0c6cf, 44],
+      [podium.first, "1", 0xf2c94c, 74],
+      [podium.third, "3", 0xc8834d, 34],
+    ];
+    for (const [p, n, color, h] of steps) {
+      const top = g.y + 30 - h;
+      area.fillStyle(0x000000, 0.25).fillRect(p.x - 31, top + 4, 62, h);
+      area.fillStyle(color, 1).fillRect(p.x - 30, top, 60, h);
+      this.add.text(p.x, top + h / 2, n, { fontFamily: FONT, fontSize: "26px", fontStyle: "bold", color: "#2b2b2b" }).setOrigin(0.5).setResolution(2);
+    }
+    const name = this.add
+      .text(g.x, g.y + g.r * 0.55, g.name, { fontFamily: FONT, fontSize: "30px", fontStyle: "bold", color: "#1d1d1f" })
+      .setOrigin(0.5)
+      .setResolution(2)
+      .setDepth(1);
+    area.fillStyle(0xffffff, 0.92).fillRoundedRect(g.x - name.width / 2 - 20, name.y - 26, name.width + 40, 52, 26);
   }
 
   /** The "Water at π/3" banner, shown beside a location while the player is close to it.
@@ -321,7 +360,7 @@ export class WorldScene extends Phaser.Scene {
       return;
     }
     const done = this.opts.controller.progressAt(loc.id);
-    this.nearBannerText.setText(`${RESOURCE_NAMES[loc.type]} at ${loc.label}`);
+    this.nearBannerText.setText(`${typeName(this.opts.map, loc.type)} at ${loc.label}`);
     const locked = loc.type === "treasure" && this.opts.controller.treasureLocked() && done < 3;
     this.nearBannerHint.setText(
       done >= 3 ? "All 3 questions done ✓" : locked ? "Locked: living points are 0" : `Press E · question ${done + 1} of 3`,

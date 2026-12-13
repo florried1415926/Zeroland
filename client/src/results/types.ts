@@ -10,8 +10,9 @@ export interface Attempt {
   locationLabel: string;
   locationType: string;
   level: Level;
-  kind: "choice" | "math";
+  kind: "choice" | "math" | "text";
   text: string;
+  code?: string;
   choices?: string[];
   given?: string;
   /** null = not finished (still open when time ran out) */
@@ -47,10 +48,14 @@ export interface MatchSummary {
   top: { name: string; rank: number; total: number }[];
   classCode?: string;
   className?: string;
+  /** A teacher's world's own names for the location types */
+  typeNames?: Record<string, string> | null;
 }
 
 export const TYPE_ICON: Record<string, string> = { food: "🥯", water: "💧", shelter: "🏠", treasure: "🪙" };
 export const TYPE_NAME: Record<string, string> = { food: "Food", water: "Water", shelter: "Shelter", treasure: "Treasure" };
+/** A world's name for a location type, falling back to the standard one */
+export const nameOf = (type: string, names?: Record<string, string> | null) => names?.[type] || TYPE_NAME[type] || type;
 
 export const when = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -65,8 +70,9 @@ export interface Question {
   /** a location id, or "backup-living" / "backup-treasure" */
   slot: string;
   level: Level;
-  kind: "choice" | "math";
+  kind: "choice" | "math" | "text";
   text: string;
+  code?: string;
   /** Multiple choice: the first is correct */
   choices?: string[];
   answer: string;
@@ -93,13 +99,22 @@ export interface LocationInfo {
   id: string;
   label: string;
   type: string;
+  /** The label is an angle (Unit Circle World): its own angle shouldn't be asked there */
+  angle?: boolean;
 }
 
 export interface ContentData {
   themeId: string;
   themeName: string;
+  names: Record<string, string>;
+  icons: Record<string, string>;
+  gatheringName: string;
   locations: LocationInfo[];
   minBackups: number;
+  /** The teacher made this world: their questions are its originals (an unfinished set can be saved) */
+  isOwner: boolean;
+  ready: boolean;
+  problems: string[];
   defaults: { settings: GameSettings; questions: Question[] };
   mine: { settings: GameSettings | null; questions: Question[] | null; updatedAt: number | null };
 }
@@ -115,6 +130,10 @@ export interface CheckResult {
   questions: Question[];
   checks: QuestionCheck[];
   setErrors: string[];
+  /** False for a world's creator: missing questions don't stop a save (the world just isn't playable yet) */
+  setErrorsBlock?: boolean;
+  ready?: boolean;
+  problems?: string[];
 }
 
 export const BACKUP_NAMES: Record<string, string> = {

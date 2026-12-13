@@ -1,21 +1,21 @@
 // The list of questions a student attempted in one match, with their answer, the correct answer and the
 // explanation. Used on the student's review page and in the teacher's view of one student.
-import { LEVEL_NAMES, TYPE_ICON, TYPE_NAME, type Attempt } from "./types";
+import { LEVEL_NAMES, TYPE_ICON, nameOf, type Attempt } from "./types";
 
-export default function AttemptList({ attempts, you }: { attempts: Attempt[]; you: boolean }) {
+export default function AttemptList({ attempts, you, names }: { attempts: Attempt[]; you: boolean; names?: Record<string, string> | null }) {
   if (attempts.length === 0) {
     return <p className="rv-empty">{you ? "You didn't answer any questions in this match." : "No questions answered in this match."}</p>;
   }
   return (
     <ol className="rv-list">
       {attempts.map((a) => (
-        <AttemptCard key={a.n} a={a} you={you} />
+        <AttemptCard key={a.n} a={a} you={you} names={names} />
       ))}
     </ol>
   );
 }
 
-function AttemptCard({ a, you }: { a: Attempt; you: boolean }) {
+function AttemptCard({ a, you, names }: { a: Attempt; you: boolean; names?: Record<string, string> | null }) {
   const state = a.correct === null ? "open" : a.correct ? "right" : "wrong";
   const minute = `${Math.floor(a.atSeconds / 60)}:${String(a.atSeconds % 60).padStart(2, "0")}`;
   return (
@@ -23,7 +23,7 @@ function AttemptCard({ a, you }: { a: Attempt; you: boolean }) {
       <div className="rv-head">
         <span className="rv-n">{a.n}</span>
         <span className="rv-where">
-          {TYPE_ICON[a.locationType] ?? ""} {TYPE_NAME[a.locationType] ?? a.locationType} · {a.locationLabel}
+          {names?.[a.locationType] ? "" : (TYPE_ICON[a.locationType] ?? "")} {nameOf(a.locationType, names)} · {a.locationLabel}
         </span>
         <span className={`rv-level rv-level-${a.level}`}>{LEVEL_NAMES[a.level]}</span>
         <span className="rv-time" title="Time into the match">
@@ -36,6 +36,7 @@ function AttemptCard({ a, you }: { a: Attempt; you: boolean }) {
         </span>
       </div>
       <div className="rv-question">{a.text}</div>
+      {a.code && <pre className="rv-code">{a.code}</pre>}
 
       {state === "open" ? (
         <p className="rv-note">Time ran out before {you ? "you" : "they"} answered, so this question was cancelled.</p>

@@ -5,6 +5,7 @@ import { randomInt } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { adminApp } from "./firebase.js";
 import type { TeacherContent } from "./teacherContent.js";
+import type { WorldRecord } from "./worlds.js";
 
 /** How long results are kept. */
 export const KEEP_DAYS = 30;
@@ -20,8 +21,10 @@ export interface AttemptRecord {
   locationLabel: string;
   locationType: string;
   level: Level;
-  kind: "choice" | "math";
+  kind: "choice" | "math" | "text";
   text: string;
+  /** Code shown with the question */
+  code?: string;
   /** Multiple choice: the options in the order the student saw them */
   choices?: string[];
   /** The student's answer as they gave it; missing when not finished */
@@ -76,6 +79,8 @@ export interface MatchRecord {
   classCode?: string;
   /** The class's name when the match was played */
   className?: string;
+  /** The world's names for the location types, when it renames them (e.g. treasure → Gold) */
+  typeNames?: Record<string, string>;
 }
 
 export interface Teacher {
@@ -83,6 +88,8 @@ export interface Teacher {
   email: string;
   name: string;
   createdAt: number;
+  /** Other teachers' public worlds this teacher uses with their classes */
+  addedWorlds?: string[];
 }
 
 export interface ClassCode {
@@ -133,7 +140,21 @@ export interface ResultsStore {
   /** A teacher's own questions and settings for one world (null = the originals) */
   getContent(teacherUid: string, themeId: string): Promise<TeacherContent | null>;
   saveContent(teacherUid: string, themeId: string, content: TeacherContent): Promise<void>;
+
+  getTeacher(uid: string): Promise<Teacher | null>;
+  setAddedWorlds(uid: string, ids: string[]): Promise<void>;
+  getWorld(id: string): Promise<WorldRecord | null>;
+  saveWorld(w: WorldRecord): Promise<void>;
+  deleteWorld(id: string): Promise<void>;
+  worldsOwnedBy(uid: string): Promise<WorldRecord[]>;
+  publicWorlds(): Promise<WorldRecord[]>;
+  /** The background picture, as base64 text in pieces (a Firestore document holds at most 1 MB) */
+  saveImage(worldId: string, base64: string, type: string): Promise<void>;
+  getImage(worldId: string): Promise<{ type: string; data: Buffer } | null>;
 }
+
+/** Firestore documents hold at most 1 MB: pictures are kept in pieces of this many characters. */
+export const IMAGE_CHUNK = 700_000;
 
 const byRank = (a: PlayerRecord, b: PlayerRecord) => a.rank - b.rank || a.name.localeCompare(b.name);
 const stripReview = ({ matchId: _m, expiresAt: _e, ...player }: StoredReview): PlayerRecord => player;
@@ -176,7 +197,8 @@ export class MemoryResultsStore implements ResultsStore {
   private teachers = new Map<string, Teacher>();
   private classes = new Map<string, ClassCode>();
   async saveTeacher(t: Teacher) {
-    this.teachers.set(t.uid, { ...t, createdAt: this.teachers.get(t.uid)?.createdAt ?? t.createdAt });
+    const old = this.teachers.get(t.uid);
+    this.teachers.set(t.uid, { ...old, ...t, createdAt: old?.createdAt ?? t.createdAt, addedWorlds: old?.addedWorlds ?? t.addedWorlds });
   }
   async listClasses(teacherUid: string) {
     return [...this.classes.values()].filter((c) => c.teacherUid === teacherUid).sort((a, b) => a.createdAt - b.createdAt);
@@ -206,6 +228,40 @@ export class MemoryResultsStore implements ResultsStore {
   }
   async saveContent(teacherUid: string, themeId: string, content: TeacherContent) {
     this.content.set(`${teacherUid}__${themeId}`, structuredClone(content));
+  }
+
+  async getTeacher(uid: string) {
+    return this.teachers.get(uid) ?? null;
+  }
+  async setAddedWorlds(uid: string, ids: string[]) {
+    const t = this.teachers.get(uid);
+    if (t) t.addedWorlds = ids;
+  }
+  private worlds = new Map<string, WorldRecord>();
+  private images = new Map<string, { type: string; base64: string }>();
+  async getWorld(id: string) {
+    const w = this.worlds.get(id);
+    return w ? structuredClone(w) : null;
+  }
+  async saveWorld(w: WorldRecord) {
+    this.worlds.set(w.id, structuredClone(w));
+  }
+  async deleteWorld(id: string) {
+    this.worlds.delete(id);
+    this.images.delete(id);
+  }
+  async worldsOwnedBy(uid: string) {
+    return [...this.worlds.values()].filter((w) => w.ownerUid === uid).map((w) => structuredClone(w));
+  }
+  async publicWorlds() {
+    return [...this.worlds.values()].filter((w) => w.visibility === "public").map((w) => structuredClone(w));
+  }
+  async saveImage(worldId: string, base64: string, type: string) {
+    this.images.set(worldId, { type, base64 });
+  }
+  async getImage(worldId: string) {
+    const i = this.images.get(worldId);
+    return i ? { type: i.type, data: Buffer.from(i.base64, "base64") } : null;
   }
 }
 
@@ -273,7 +329,9 @@ export class FirestoreResultsStore implements ResultsStore {
   async saveTeacher(t: Teacher) {
     const ref = this.db.collection("teachers").doc(t.uid);
     const old = await ref.get();
-    await ref.set(clean({ ...t, createdAt: (old.data() as Teacher | undefined)?.createdAt ?? t.createdAt }));
+    // merge: keeps fields saved elsewhere (the teacher's added worlds)
+    const { addedWorlds: _keep, ...fields } = t;
+    await ref.set(clean({ ...fields, createdAt: (old.data() as Teacher | undefined)?.createdAt ?? t.createdAt }), { merge: true });
   }
   async listClasses(teacherUid: string) {
     const snap = await this.db.collection("classes").where("teacherUid", "==", teacherUid).get();
@@ -306,6 +364,52 @@ export class FirestoreResultsStore implements ResultsStore {
   }
   async saveContent(teacherUid: string, themeId: string, content: TeacherContent) {
     await this.db.collection("teacherContent").doc(`${teacherUid}__${themeId}`).set(clean(content));
+  }
+
+  async getTeacher(uid: string) {
+    return ((await this.db.collection("teachers").doc(uid).get()).data() as Teacher | undefined) ?? null;
+  }
+  async setAddedWorlds(uid: string, ids: string[]) {
+    await this.db.collection("teachers").doc(uid).set({ addedWorlds: ids }, { merge: true });
+  }
+  /** worlds/{id}: the world; worldImages/{id}__{n}: its background in pieces */
+  async getWorld(id: string) {
+    return ((await this.db.collection("worlds").doc(id).get()).data() as WorldRecord | undefined) ?? null;
+  }
+  async saveWorld(w: WorldRecord) {
+    await this.db.collection("worlds").doc(w.id).set(clean(w));
+  }
+  async deleteWorld(id: string) {
+    const pieces = await this.db.collection("worldImages").where("worldId", "==", id).get();
+    const batch = this.db.batch();
+    pieces.docs.forEach((d) => batch.delete(d.ref));
+    batch.delete(this.db.collection("worlds").doc(id));
+    await batch.commit();
+  }
+  async worldsOwnedBy(uid: string) {
+    return (await this.db.collection("worlds").where("ownerUid", "==", uid).get()).docs.map((d) => d.data() as WorldRecord);
+  }
+  async publicWorlds() {
+    return (await this.db.collection("worlds").where("visibility", "==", "public").limit(200).get()).docs.map((d) => d.data() as WorldRecord);
+  }
+  async saveImage(worldId: string, base64: string, type: string) {
+    const old = await this.db.collection("worldImages").where("worldId", "==", worldId).get();
+    const batch = this.db.batch();
+    old.docs.forEach((d) => batch.delete(d.ref));
+    const count = Math.ceil(base64.length / IMAGE_CHUNK);
+    for (let i = 0; i < count; i++) {
+      batch.set(this.db.collection("worldImages").doc(`${worldId}__${i}`), {
+        worldId, index: i, count, type, data: base64.slice(i * IMAGE_CHUNK, (i + 1) * IMAGE_CHUNK),
+      });
+    }
+    await batch.commit();
+  }
+  async getImage(worldId: string) {
+    const snap = await this.db.collection("worldImages").where("worldId", "==", worldId).get();
+    if (snap.empty) return null;
+    const parts = snap.docs.map((d) => d.data() as { index: number; count: number; type: string; data: string }).sort((a, b) => a.index - b.index);
+    if (parts.length !== parts[0].count) return null;
+    return { type: parts[0].type, data: Buffer.from(parts.map((p) => p.data).join(""), "base64") };
   }
 }
 

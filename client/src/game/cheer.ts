@@ -20,7 +20,7 @@ const ONE_MEDIUM = 4;
 /** "Just missed the podium" covers gaps up to this many points. */
 const NEAR_PODIUM = 9;
 
-export function cheerFor(me: ResultRow, all: ResultRow[], worldName: string): string {
+export function cheerFor(me: ResultRow, all: ResultRow[], worldName: string, supplyWords = "food and water"): string {
   const winners = all.filter((r) => r.step === 1);
   if (me.step === 1) {
     return winners.length > 1 ? "You share the win! 🏆 Amazing work." : `Champion of ${worldName}! 🏆 Amazing work.`;
@@ -29,7 +29,7 @@ export function cheerFor(me: ResultRow, all: ResultRow[], worldName: string): st
     const gap = (winners[0]?.total ?? me.total) - me.total;
     return `Brilliant! You made the podium. Just ${plural(gap, "point")} behind the winner. 🎉`;
   }
-  if (me.living === 0) return "Tough round, but you kept going. Grab food and water early next time!";
+  if (me.living === 0) return `Tough round, but you kept going. Grab ${supplyWords} early next time!`;
   const third = all.find((r) => r.step === 3);
   const gap = third ? third.total - me.total : Infinity;
   if (gap <= ONE_MEDIUM) return `Only ${plural(gap, "point")} from the podium! One medium question would have done it. 💪`;

@@ -98,7 +98,7 @@ assert.equal(checked.ok, false);
 const errs = (id: string) => checked.checks.find((c: any) => c.id === id).errors.join(" ");
 assert.match(errs("UC-02"), /no decimals/);
 assert.match(errs("UC-05"), /all be different/);
-assert.ok(checked.setErrors.some((e: string) => /11π\/6 \(shelter\) needs exactly one hard question \(it has 0\)/.test(e)), checked.setErrors.join("|"));
+assert.ok(checked.setErrors.some((e: string) => /11π\/6 \(Shelter\) needs exactly one hard question \(it has 0\)/.test(e)), checked.setErrors.join("|"));
 assert.ok(checked.setErrors.some((e: string) => /at least 2 hard backup questions for food, water and shelter/.test(e)));
 assert.equal((await api("/api/teacher/content?theme=unit-circle", DENG)).mine.questions, null, "nothing saved");
 

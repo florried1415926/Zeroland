@@ -13,8 +13,11 @@ export interface Question {
   id: string;
   slot: string; // a location id, or "backup-living" / "backup-treasure"
   level: Level;
-  kind: "choice" | "math";
+  /** choice = multiple choice; math = exact math (π, √, °); text = a typed short answer (spaces and capitals ignored) */
+  kind: "choice" | "math" | "text";
   text: string;
+  /** Code shown under the question in a monospace box (line breaks and indents kept), e.g. a Java loop */
+  code?: string;
   choices?: string[]; // the first is correct
   answer: string;
   explanation: string;

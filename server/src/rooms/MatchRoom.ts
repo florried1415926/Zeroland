@@ -3,7 +3,10 @@ import { schema, t, type SchemaType } from "@colyseus/schema";
 import type { MapLocation } from "../../../shared/mapTypes.js";
 import { INTERACT_RADIUS, PLAYER_SPEED, randomSpawn, resolveCollisions } from "../../../shared/movement.js";
 import type { AnswerMsg, CancelledMsg, CheckpointMsg, MoveMsg, OpenMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol.js";
-import { checkMathAnswer } from "../answers.js";
+import { checkMathAnswer, normalizeText } from "../answers.js";
+import { getTheme } from "../worlds.js";
+import { checkQuestions, effectiveQuestions } from "../teacherContent.js";
+import { typeName, typeWord } from "../../../shared/mapTypes.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { LEVELS, loadTheme, type Question, type Theme } from "../content.js";
 import { KEEP_MS, normalizeClassCode, resultsStore, type AttemptRecord, type Level, type PlayerRecord } from "../results.js";
@@ -158,11 +161,27 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       this.classCode = found.code;
       this.classNameText = found.name;
     }
-    this.theme = loadTheme(options?.themeId ?? "unit-circle");
+    // The world: built-in, or a teacher's (finished, and allowed for this class).
+    const store = await resultsStore();
+    const found = await getTheme(String(options?.themeId ?? "unit-circle"), (id) => store.getWorld(id));
+    if (!found) throw new Error("WORLD: That world isn't available any more. Pick another one.");
+    if (found.world) {
+      const w = found.world;
+      if (!w.ready) throw new Error(`WORLD: ${w.map.name} isn't finished yet. Its teacher can see what's missing on the teacher page.`);
+      const mine = !!this.teacherUid && this.teacherUid === w.ownerUid;
+      const added = !!this.teacherUid && w.visibility === "public" && !!(await store.getTeacher(this.teacherUid))?.addedWorlds?.includes(w.id);
+      if (!mine && !added) throw new Error(`WORLD: To play ${w.map.name}, type the class code from your teacher.`);
+    }
+    this.theme = found.theme;
     // The class's teacher may have their own questions and settings for this world (checked when saved).
     if (this.teacherUid) {
-      const own = await (await resultsStore()).getContent(this.teacherUid, this.theme.map.id);
-      if (own?.questions?.length) this.theme = { ...this.theme, questions: own.questions };
+      const own = await store.getContent(this.teacherUid, this.theme.map.id);
+      const questions = effectiveQuestions(this.theme.questions, own);
+      if (questions) {
+        // If the world's originals changed since, the mix must still be a complete set; otherwise use the originals.
+        const check = checkQuestions(questions, this.theme);
+        if (!check.setErrors.length && !check.checks.some((c) => c.errors.length)) this.theme = { ...this.theme, questions: check.questions };
+      }
       if (own?.settings) this.settings = { ...DEFAULT_SETTINGS, ...own.settings };
     }
     // Automated tests may shorten the match; never honoured in normal use.
@@ -481,7 +500,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
         const { question, location, choices, msg: open } = p.open;
         p.attempts.push({
           n: p.attempts.length + 1, questionId: question.id, locationLabel: location.label, locationType: location.type,
-          level: open.level as Level, kind: question.kind, text: question.text, choices,
+          level: open.level as Level, kind: question.kind, text: question.text, code: question.code, choices,
           correct: null, reward: "", atSeconds: this.secondsIn(),
         });
         p.open = null;
@@ -623,6 +642,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       teacherUid: this.teacherUid,
       classCode: this.classCode,
       className: this.classNameText,
+      typeNames: this.theme.map.names && Object.keys(this.theme.map.names).length ? { ...this.theme.map.names } : undefined,
     };
     const round = this.state.round;
     try {
@@ -723,7 +743,10 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const done = player.progress.get(location.id) ?? 0;
     if (done >= LEVELS.length) return client.send("denied", { message: "You've answered every question here. Try another location." });
     if (location.type === "treasure" && player.treasureLocked) {
-      return client.send("denied", { message: "Treasure is locked: your living points reached 0. Answer a food, water or shelter question to unlock it." });
+      const map = this.theme.map;
+      return client.send("denied", {
+        message: `${typeName(map, "treasure")} is locked: your living points reached 0. Answer a ${typeWord(map, "food")}, ${typeWord(map, "water")} or ${typeWord(map, "shelter")} question to unlock it.`,
+      });
     }
 
     const level = LEVELS[done];
@@ -747,6 +770,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       level,
       kind: question.kind,
       text: question.text,
+      code: question.code,
       choices,
       reward: this.rewardText(location, done),
       isRetry: !!pendingId,
@@ -771,6 +795,10 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     if (question.kind === "choice") {
       if (!Number.isInteger(msg?.choice)) return;
       correct = msg.choice === correctIndex;
+    } else if (question.kind === "text") {
+      const typed = String(msg?.text ?? "").slice(0, 200);
+      if (!typed.trim()) return client.send("invalid", { message: "Type an answer first." });
+      correct = normalizeText(typed) === normalizeText(question.answer);
     } else {
       const res = checkMathAnswer(String(msg?.text ?? "").slice(0, 80), question.answer);
       if (!res.ok) return client.send("invalid", { message: res.message });
@@ -783,7 +811,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     p.open = null;
     p.attempts.push({
       n: p.attempts.length + 1, questionId: question.id, locationLabel: location.label, locationType: location.type,
-      level: LEVELS[done] as Level, kind: question.kind, text: question.text, choices: shown, given, correct,
+      level: LEVELS[done] as Level, kind: question.kind, text: question.text, code: question.code, choices: shown, given, correct,
       reward: correct ? this.rewardText(location, done) : "",
       // For multiple choice the first listed option is the right one (that's how the bank stores it).
       correctAnswer: question.kind === "choice" && question.choices ? question.choices[0] : question.answer,
@@ -847,9 +875,9 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const kind = REWARD_KIND[location.type];
     const pts = this.settings.points[kind][levelIndex];
     const parts: string[] = [];
-    if (pts > 0) parts.push(`+${pts} ${kind === "treasure" ? "treasure" : "living"}`);
+    if (pts > 0) parts.push(`+${pts} ${kind === "treasure" ? typeWord(this.theme.map, "treasure") : "living"}`);
     if (kind === "supply") parts.push(`+${this.settings.suppliesPerQuestion} supply`);
-    if (kind === "shelter" && levelIndex === 0) parts.push("shelter for the whole game");
+    if (kind === "shelter" && levelIndex === 0) parts.push(`${typeWord(this.theme.map, "shelter")} for the whole game`);
     return parts.join(", ") || "no points";
   }
 }
