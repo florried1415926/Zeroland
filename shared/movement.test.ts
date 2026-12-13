@@ -8,20 +8,23 @@ const map: MapData = JSON.parse(readFileSync(new URL("./maps/unit-circle.json", 
 
 // 1. Walking straight into an obstacle stops at its edge instead of passing through.
 // (Use one with nothing else nearby, so the test isn't about sliding between neighbours.)
-const o = map.obstacles.find((ob) => map.obstacles.every((q) => q === ob || Math.hypot(q.x - ob.x, q.y - ob.y) > q.r! + ob.r! + 300))!;
+const round = map.obstacles.filter((ob) => ob.r !== undefined);
+const size = (q: { r?: number; w?: number; h?: number }) => q.r ?? Math.hypot(q.w ?? 0, q.h ?? 0) / 2;
+const o = round.find((ob) => map.obstacles.every((q) => q === ob || Math.hypot(q.x - ob.x, q.y - ob.y) > size(q) + ob.r! + 250))!;
+assert.ok(o, "the map has an obstacle with room around it");
 let p = { x: o.x - o.r! - PLAYER_RADIUS - 100, y: o.y };
 for (let i = 0; i < 200; i++) p = stepMovement(p, { x: 1, y: 0 }, 1 / 60, map);
 assert.ok(Math.hypot(p.x - o.x, p.y - o.y) >= o.r! + PLAYER_RADIUS - 0.01, "player went inside an obstacle");
 assert.ok(p.x < o.x, "player tunneled through an obstacle");
 
-// 1b. Lakes are solid: walking at a lake's middle from every side never reaches its centre circle.
-const lakeCentre = map.obstacles.reduce((big, ob) => (ob.r > big.r ? ob : big));
+// 1b. The largest round obstacle (the pendulum's bob) is solid from every side.
+const lakeCentre = round.reduce((big, ob) => (ob.r! > big.r! ? ob : big));
 for (let k = 0; k < 16; k++) {
   const t = (k / 16) * Math.PI * 2;
   let q = { x: lakeCentre.x + Math.cos(t) * 400, y: lakeCentre.y + Math.sin(t) * 400 };
   q = { x: Math.min(Math.max(q.x, 30), map.width - 30), y: Math.min(Math.max(q.y, 30), map.height - 30) };
   for (let i = 0; i < 400; i++) q = stepMovement(q, { x: lakeCentre.x - q.x, y: lakeCentre.y - q.y }, 1 / 60, map);
-  assert.ok(Math.hypot(q.x - lakeCentre.x, q.y - lakeCentre.y) >= lakeCentre.r, "walked into a lake");
+  assert.ok(Math.hypot(q.x - lakeCentre.x, q.y - lakeCentre.y) >= lakeCentre.r!, "walked into the largest obstacle");
 }
 
 // 2. Players can't leave the map.
