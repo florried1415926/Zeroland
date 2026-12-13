@@ -1,6 +1,8 @@
 {
   "id": "oops-loops",
   "name": "Oops! Infinite Loops!",
+  "description": "A theme park around an ∞ race track. Answer Java loop questions at i = 0 … i = 11.",
+  "accent": "#7c4dff",
   "width": 2400,
   "height": 1800,
   "background": "/maps/oops-loops/background.svg",

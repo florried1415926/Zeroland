@@ -73,6 +73,11 @@ assert.equal(saved.world.map.podium.first.y, saved.world.map.playground.y - 64, 
 map.locations[1] = { ...created.world.map.locations[1] };
 map.obstacles = [{ x: 300, y: 300, r: 80 }, { x: 2100, y: 1600, w: 300, h: 120 }];
 map.locations.forEach((l, i) => (l.label = ["for (i = 0; i < 3; i++)", "while (x > 0)", "i++", "do { } while", "break", "continue", "i += 2", "x--", "for each", "nested loop", "off by one", "infinite?"][i]));
+map.description = "  A park   where every path is a loop.  " + "x".repeat(200);
+saved = await api(`/api/teacher/worlds/${id}`, A, "PUT", { map, visibility: "private" });
+assert.equal(saved.world.map.description.length, 120, "the short description is trimmed to 120 characters");
+assert.ok(saved.world.map.description.startsWith("A park where every path is a loop."), "extra spaces are tidied");
+map.description = "A park where every path is a loop.";
 saved = await api(`/api/teacher/worlds/${id}`, A, "PUT", { map, visibility: "private" });
 assert.ok(saved.world.problems.every((p: string) => /question/.test(p)), saved.world.problems.join(" | "));
 assert.equal(saved.world.map.names.treasure, "Gold");
@@ -118,6 +123,16 @@ assert.equal(full.questions[0].code, "for (int i = 0; i < 3; i++) {\n    System.
 const avail = async (code?: string) => (await api(`/api/worlds/available${code ? `?classCode=${encodeURIComponent(code)}` : ""}`)).worlds.map((w: any) => w.name);
 assert.deepEqual(await avail(), ["Unit Circle World", "Oops! Infinite Loops!"], "without a class code: built-in worlds only");
 assert.deepEqual(await avail(codeA), ["Unit Circle World", "Oops! Infinite Loops!", "Loop Park"]);
+{
+  // The start screen shows each world's picture and line (built-in: their own; a teacher's: the uploaded picture)
+  const full = (await api(`/api/worlds/available?classCode=${encodeURIComponent(codeA)}`)).worlds;
+  assert.equal(full[0].background, "/maps/unit-circle/background.svg");
+  assert.match(full[0].description, /tower clock/);
+  assert.equal(full[0].accent, "#1f3a5f");
+  const park = full.find((w: any) => w.name === "Loop Park");
+  assert.match(park.background, new RegExp(`^/api/worlds/${id}/background\\?v=\\d+$`));
+  assert.equal(park.description, "A park where every path is a loop.");
+}
 assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!"], "private: not for other teachers' classes");
 await assert.rejects(new Client(URL).create("match", { name: "X", themeId: id }), /type the class code/);
 await assert.rejects(new Client(URL).create("match", { name: "X", themeId: id, classCode: codeB }), /type the class code/);

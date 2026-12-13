@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@colyseus/sdk": "^0.18.10",
+    "@fontsource/archivo-black": "^5.3.1",
     "firebase": "^13.5.0",
     "phaser": "^4.3.0",
     "react": "^19.3.1",

@@ -125,6 +125,7 @@ export function cleanMap(input: unknown, current: MapData): MapData {
   return {
     ...current,
     name: text(m.name, 40) || current.name,
+    description: m.description === undefined ? current.description : text(m.description, 120) || undefined,
     playground,
     podium: podiumFor(playground),
     locations,

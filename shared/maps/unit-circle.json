@@ -1,6 +1,8 @@
 {
   "id": "unit-circle",
   "name": "Unit Circle World",
+  "description": "A giant tower clock. Find food, water, shelter and treasure on the angles of the unit circle.",
+  "accent": "#1f3a5f",
   "width": 2400,
   "height": 1800,
   "background": "/maps/unit-circle/background.svg",

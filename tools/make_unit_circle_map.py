@@ -212,6 +212,8 @@ for deg, kind, label in SPOTS:
 data = {
     "id": "unit-circle",
     "name": "Unit Circle World",
+    "description": "A giant tower clock. Find food, water, shelter and treasure on the angles of the unit circle.",
+    "accent": "#1f3a5f",
     "width": W, "height": H,
     "background": "/maps/unit-circle/background.svg",
     "playground": {"x": CX, "y": CY, "r": 180, "name": PLAYGROUND_NAME},

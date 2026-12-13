@@ -264,6 +264,18 @@ export default function WorldEditor({ id, onClose, onQuestions }: { id: string; 
               <span>Name</span>
               <input className="start-input" maxLength={40} value={map.name} onChange={(e) => change({ ...map, name: e.target.value })} />
             </label>
+            <label className="we-field">
+              <span>
+                Short description <small>(optional, shown on the start screen)</small>
+              </span>
+              <input
+                className="start-input"
+                maxLength={120}
+                value={map.description ?? ""}
+                placeholder="e.g. An island where every bridge is a fraction."
+                onChange={(e) => change({ ...map, description: e.target.value })}
+              />
+            </label>
             <div className="we-vis">
               {(["private", "public"] as const).map((v) => (
                 <button key={v} className={`theme-card ${visibility === v ? "theme-card-on" : ""}`} onClick={() => (setVisibility(v), setDirty(true))}>

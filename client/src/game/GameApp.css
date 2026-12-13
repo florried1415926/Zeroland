@@ -146,6 +146,43 @@ kbd {
 }
 
 .start-card h1 { margin: 8px 0 0; font-size: 40px; letter-spacing: -0.02em; }
+
+/* The start screen and lobby show the picked world's own picture behind the card. */
+.start-world { background: #0d0f14; place-items: center start; padding: 20px 20px 20px 64px; overflow: hidden; }
+.start-lobby { place-items: center; padding: 20px; }
+.start-backdrop {
+  position: absolute; inset: -40px; background: center / cover no-repeat;
+  animation: backdrop-in 0.45s ease-out;
+}
+@keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
+.start-shade {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, rgba(10, 12, 18, 0.86) 0, rgba(10, 12, 18, 0.55) 470px, rgba(10, 12, 18, 0.05) 760px),
+    linear-gradient(0deg, rgba(10, 12, 18, 0.8) 0, rgba(10, 12, 18, 0) 320px);
+}
+.start-shade-dim { background: rgba(10, 12, 18, 0.55); }
+.start-world .start-card {
+  position: relative; z-index: 1; text-align: left; padding: 26px 28px; border-radius: 20px;
+  max-height: calc(100vh - 40px); overflow-y: auto; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+.start-lobby .start-card { text-align: center; }
+.start-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.start-brand h1, .start-world-tag b { font-family: "Archivo Black", system-ui, sans-serif; font-weight: 400; letter-spacing: -0.01em; }
+.start-brand h1 { margin: 0; font-size: 34px; }
+.start-world .start-or { text-align: center; }
+.start-world .version { text-align: center; }
+.start-world-tag {
+  position: absolute; z-index: 1; right: 56px; bottom: 52px; max-width: 440px; color: #fff; text-align: right;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7); pointer-events: none;
+}
+.start-world-tag small { display: block; font-weight: 700; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.85; }
+.start-world-tag b { display: block; font-size: 44px; line-height: 1.05; margin: 6px 0 8px; }
+.start-world-tag p { margin: 0; font-size: 17px; line-height: 1.4; opacity: 0.95; }
+@media (max-width: 960px) {
+  .start-world { place-items: center; padding: 20px; }
+  .start-world-tag { display: none; }
+}
 .start-theme { margin: 2px 0 24px; color: #5f6368; font-size: 17px; }
 .start-label { display: block; text-align: left; font-weight: 600; margin-bottom: 6px; }
 

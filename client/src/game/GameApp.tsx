@@ -11,6 +11,7 @@ import QuestionModal from "./QuestionModal";
 import { correctSound, isMuted, onMuteChange, playSound, setMuted, unlockSounds } from "./sounds";
 import { cheerFor, factFor, joinNames } from "./cheer";
 import { rememberReview, reviewUrl, savedReviews } from "../results/reviewLinks";
+import "@fontsource/archivo-black/latin-400.css";
 import "./GameApp.css";
 
 /** Matches LEFT_BEHIND_CODE on the server: still on the results when the host started the next match. */
@@ -41,11 +42,23 @@ interface WorldChoice {
   id: string;
   name: string;
   owner?: string;
+  /** The world's picture, shown behind the start screen */
+  background?: string;
+  description?: string;
+  accent?: string;
 }
-const BUILT_IN: WorldChoice[] = [
-  { id: "unit-circle", name: "Unit Circle World" },
-  { id: "oops-loops", name: "Oops! Infinite Loops!" },
-];
+const builtIn = (m: MapData): WorldChoice => ({ id: m.id, name: m.name, background: m.background, description: m.description, accent: m.accent });
+const BUILT_IN: WorldChoice[] = [builtIn(unitCircleMap as MapData), builtIn(oopsLoopsMap as MapData)];
+
+/** The start screen's backdrop: the picked world's own picture, fading in when the pick changes. */
+function WorldBackdrop({ background, dim }: { background?: string; dim?: boolean }) {
+  return (
+    <>
+      {background && <div className="start-backdrop" key={background} style={{ backgroundImage: `url("${background}")` }} />}
+      <div className={`start-shade ${dim ? "start-shade-dim" : ""}`} />
+    </>
+  );
+}
 /** The map of the room's world (Unit Circle World until a teacher's map has arrived). */
 const mapFor = (view: View) => mapOf(view.themeId) ?? DEFAULT_MAP;
 const words = (map: MapData) => ({
@@ -614,11 +627,16 @@ export default function GameApp() {
   // ---------- Home: name, world, create or join ----------
   if (screen !== "room" || !view) {
     const busy = screen === "connecting";
+    const picked = worlds.find((w) => w.id === themeId) ?? worlds[0];
+    const about = picked?.description || (picked?.owner ? `A world by ${picked.owner}.` : "");
     return (
-      <div className="start" key="start">
+      <div className="start start-world" key="start">
+        <WorldBackdrop background={picked?.background} />
         <div className="start-card">
-          <img src="/icons/treasure.svg" alt="" width={56} height={56} />
-          <h1>Zeroland</h1>
+          <div className="start-brand">
+            <img src="/icons/treasure.svg" alt="" width={48} height={48} />
+            <h1>Zeroland</h1>
+          </div>
           <label className="start-label" htmlFor="name">
             Your name
           </label>
@@ -673,7 +691,12 @@ export default function GameApp() {
                 {classFound ? `✓ ${classFound}${worlds.length > BUILT_IN.length ? ": your teacher's worlds are in the World list above" : ""}` : "No class with this code"}
               </div>
             )}
-            <button className="primary start-button" disabled={busy || !name.trim()} onClick={() => enter("create")}>
+            <button
+              className="primary start-button"
+              style={picked?.accent ? { background: picked.accent } : undefined}
+              disabled={busy || !name.trim()}
+              onClick={() => enter("create")}
+            >
               Create a room
             </button>
           </div>
@@ -705,6 +728,13 @@ export default function GameApp() {
           <RecentReviews />
           <p className="version">Version {__BUILD_ID__}</p>
         </div>
+        {picked && (
+          <div className="start-world-tag" aria-hidden="true">
+            <small>The world you picked</small>
+            <b>{picked.name}</b>
+            {about && <p>{about}</p>}
+          </div>
+        )}
       </div>
     );
   }
@@ -716,7 +746,8 @@ export default function GameApp() {
     // After a match, some players may still be looking at their results.
     const watching = view.phase === "ceremony" ? view.players.filter((p) => !p.inLobby) : [];
     return (
-      <div className="start" key="start">
+      <div className="start start-world start-lobby" key="start">
+        <WorldBackdrop background={mapFor(view).background || undefined} dim />
         <div className="start-card lobby-card">
           <div className="lobby-world">{view.themeName}</div>
           {view.className ? (

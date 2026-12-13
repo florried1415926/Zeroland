@@ -178,6 +178,8 @@ GATHER = {"x": CX, "y": CY, "r": 150, "name": "Infinity Junction"}
 data = {
     "id": "oops-loops",
     "name": "Oops! Infinite Loops!",
+    "description": "A theme park around an ∞ race track. Answer Java loop questions at i = 0 … i = 11.",
+    "accent": "#7c4dff",
     "width": W, "height": H,
     "background": "/maps/oops-loops/background.svg",
     "playground": GATHER,

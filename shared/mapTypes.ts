@@ -36,6 +36,10 @@ export interface MapData {
   names?: Partial<Record<ResourceType, string>>;
   /** Teachers' worlds: an icon from ICON_KEYS for each location type. */
   icons?: Partial<Record<ResourceType, string>>;
+  /** One line about the world, shown on the start screen (teachers' worlds: optional). */
+  description?: string;
+  /** The world's colour for the start screen's Create button (built-in worlds). */
+  accent?: string;
   /** Teachers' worlds: the game draws the gathering place and podium (built-in pictures already have them). */
   drawGathering?: boolean;
   /** Teachers' worlds: who made it and whether other teachers can use it. */

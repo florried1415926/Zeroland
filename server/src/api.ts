@@ -428,12 +428,16 @@ export function registerApi(app: Application) {
   app.get("/api/worlds/available", async (req, res) => {
     try {
       const store = await resultsStore();
-      const list: { id: string; name: string; owner?: string }[] = BUILT_IN_WORLDS.map((id) => ({ id, name: loadTheme(id).map.name }));
+      type Choice = { id: string; name: string; owner?: string; background: string; description?: string; accent?: string };
+      const list: Choice[] = BUILT_IN_WORLDS.map((id) => {
+        const m = loadTheme(id).map;
+        return { id, name: m.name, background: m.background, description: m.description, accent: m.accent };
+      });
       const code = normalizeClassCode(req.query.classCode);
       const c = code ? await store.getClass(code) : null;
       if (c) {
         const { own, others } = await worldsFor(store, c.teacherUid);
-        for (const w of [...own, ...others]) if (w.ready) list.push({ id: w.id, name: w.map.name, owner: w.ownerName });
+        for (const w of [...own, ...others]) if (w.ready) list.push({ id: w.id, name: w.map.name, owner: w.ownerName, background: backgroundUrl(w.id, w.imageVersion), description: w.map.description });
       }
       res.json({ worlds: list, className: c?.name ?? null });
     } catch (e) {
