@@ -2,6 +2,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import express, { type Application, type Request, type Response } from "express";
 import { adminApp, webConfig } from "./firebase.js";
+import { loadTheme } from "./content.js";
+import { DEFAULT_SETTINGS } from "./settings.js";
+import { checkQuestions, checkSettings, MIN_BACKUPS } from "./teacherContent.js";
 import {
   KEEP_DAYS, newClassCode, normalizeClassCode, resultsStore, showClassCode, type ClassCode, type ResultsStore,
 } from "./results.js";
@@ -101,6 +104,8 @@ const MATCH_ID = /^[0-9a-f-]{36}$/;
 export function registerApi(app: Application) {
   // Render sits in front of this server: take the visitor's address from it, for the password limit.
   app.set("trust proxy", 1);
+  // A teacher's whole question set can be a few dozen KB; everything else is small.
+  app.use("/api/teacher/content", express.json({ limit: "400kb" }));
   app.use("/api", express.json({ limit: "10kb" }));
   app.use("/api", (_req, res, next) => {
     res.set("Cache-Control", "no-store");
@@ -181,6 +186,81 @@ export function registerApi(app: Application) {
     teacherRoute(async (t, store, req) => {
       await ownMatch(store, t, String(req.params.id));
       await store.deleteMatch(String(req.params.id));
+    }),
+  );
+
+  // ---------- The teacher's own questions and settings (used by every room with their class codes) ----------
+
+  const themeFor = (req: Request) => {
+    const id = String(req.query.theme ?? req.body?.theme ?? "unit-circle");
+    try {
+      return loadTheme(id);
+    } catch {
+      throw new HttpError(404, "no-theme", "Unknown world.");
+    }
+  };
+
+  app.get(
+    "/api/teacher/content",
+    teacherRoute(async (t, store, req) => {
+      const theme = themeFor(req);
+      const mine = await store.getContent(t.uid, theme.map.id);
+      return {
+        themeId: theme.map.id,
+        themeName: theme.map.name,
+        locations: theme.map.locations.map((l) => ({ id: l.id, label: l.label, type: l.type })),
+        minBackups: MIN_BACKUPS,
+        defaults: { settings: DEFAULT_SETTINGS, questions: theme.questions },
+        mine: { settings: mine?.settings ?? null, questions: mine?.questions ?? null, updatedAt: mine?.updatedAt ?? null },
+      };
+    }),
+  );
+
+  app.put(
+    "/api/teacher/content/settings",
+    teacherRoute(async (t, store, req) => {
+      const theme = themeFor(req);
+      const { settings, errors } = checkSettings(req.body?.settings);
+      if (!settings) return { ok: false, errors };
+      const mine = (await store.getContent(t.uid, theme.map.id)) ?? { updatedAt: 0 };
+      await store.saveContent(t.uid, theme.map.id, { ...mine, settings, updatedAt: Date.now() });
+      return { ok: true, settings };
+    }),
+  );
+
+  app.delete(
+    "/api/teacher/content/settings",
+    teacherRoute(async (t, store, req) => {
+      const theme = themeFor(req);
+      const mine = await store.getContent(t.uid, theme.map.id);
+      if (mine) await store.saveContent(t.uid, theme.map.id, { questions: mine.questions, updatedAt: Date.now() });
+    }),
+  );
+
+  // Check a question set without saving (the editor and the spreadsheet preview use this).
+  app.post(
+    "/api/teacher/content/questions/check",
+    teacherRoute(async (_t, _store, req) => checkQuestions(req.body?.questions, themeFor(req))),
+  );
+
+  app.put(
+    "/api/teacher/content/questions",
+    teacherRoute(async (t, store, req) => {
+      const theme = themeFor(req);
+      const result = checkQuestions(req.body?.questions, theme);
+      if (result.setErrors.length || result.checks.some((c) => c.errors.length)) return { ok: false, ...result };
+      const mine = (await store.getContent(t.uid, theme.map.id)) ?? { updatedAt: 0 };
+      await store.saveContent(t.uid, theme.map.id, { ...mine, questions: result.questions, updatedAt: Date.now() });
+      return { ok: true, ...result };
+    }),
+  );
+
+  app.delete(
+    "/api/teacher/content/questions",
+    teacherRoute(async (t, store, req) => {
+      const theme = themeFor(req);
+      const mine = await store.getContent(t.uid, theme.map.id);
+      if (mine) await store.saveContent(t.uid, theme.map.id, { settings: mine.settings, updatedAt: Date.now() });
     }),
   );
 

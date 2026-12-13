@@ -4,6 +4,7 @@
 import { randomInt } from "node:crypto";
 import type { Firestore } from "firebase-admin/firestore";
 import { adminApp } from "./firebase.js";
+import type { TeacherContent } from "./teacherContent.js";
 
 /** How long results are kept. */
 export const KEEP_DAYS = 30;
@@ -128,6 +129,10 @@ export interface ResultsStore {
   /** Matches saved before teacher accounts existed (no owner yet) */
   unownedMatches(): Promise<MatchRecord[]>;
   setMatchOwner(id: string, teacherUid: string): Promise<void>;
+
+  /** A teacher's own questions and settings for one world (null = the originals) */
+  getContent(teacherUid: string, themeId: string): Promise<TeacherContent | null>;
+  saveContent(teacherUid: string, themeId: string, content: TeacherContent): Promise<void>;
 }
 
 const byRank = (a: PlayerRecord, b: PlayerRecord) => a.rank - b.rank || a.name.localeCompare(b.name);
@@ -192,6 +197,15 @@ export class MemoryResultsStore implements ResultsStore {
   async setMatchOwner(id: string, teacherUid: string) {
     const m = this.matches.get(id);
     if (m) m.teacherUid = teacherUid;
+  }
+
+  private content = new Map<string, TeacherContent>();
+  async getContent(teacherUid: string, themeId: string) {
+    const c = this.content.get(`${teacherUid}__${themeId}`);
+    return c ? structuredClone(c) : null;
+  }
+  async saveContent(teacherUid: string, themeId: string, content: TeacherContent) {
+    this.content.set(`${teacherUid}__${themeId}`, structuredClone(content));
   }
 }
 
@@ -283,6 +297,15 @@ export class FirestoreResultsStore implements ResultsStore {
   }
   async setMatchOwner(id: string, teacherUid: string) {
     await this.db.collection("matches").doc(id).update({ teacherUid });
+  }
+
+  /** teacherContent/{uid}__{themeId}: the teacher's settings and questions for that world */
+  async getContent(teacherUid: string, themeId: string) {
+    const doc = await this.db.collection("teacherContent").doc(`${teacherUid}__${themeId}`).get();
+    return (doc.data() as TeacherContent | undefined) ?? null;
+  }
+  async saveContent(teacherUid: string, themeId: string, content: TeacherContent) {
+    await this.db.collection("teacherContent").doc(`${teacherUid}__${themeId}`).set(clean(content));
   }
 }
 

@@ -159,6 +159,12 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       this.classNameText = found.name;
     }
     this.theme = loadTheme(options?.themeId ?? "unit-circle");
+    // The class's teacher may have their own questions and settings for this world (checked when saved).
+    if (this.teacherUid) {
+      const own = await (await resultsStore()).getContent(this.teacherUid, this.theme.map.id);
+      if (own?.questions?.length) this.theme = { ...this.theme, questions: own.questions };
+      if (own?.settings) this.settings = { ...DEFAULT_SETTINGS, ...own.settings };
+    }
     // Automated tests may shorten the match; never honoured in normal use.
     if (testMode() && options?.testMatchSeconds) this.settings = { ...this.settings, matchSeconds: options.testMatchSeconds };
     if (testMode() && options?.testSettings) this.settings = { ...this.settings, ...options.testSettings };

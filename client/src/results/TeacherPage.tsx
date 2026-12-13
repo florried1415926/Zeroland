@@ -2,6 +2,9 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import AttemptList, { LevelChips } from "./AttemptList";
 import { loadTeacherAuth, type TeacherAuth, type TeacherUser } from "./teacherAuth";
+import { call, currentAuth, setApiAuth } from "./teacherApi";
+import QuestionsTab from "./QuestionsTab";
+import SettingsTab from "./SettingsTab";
 import { LEVELS, LEVEL_NAMES, TYPE_NAME, clock, colorHex, day, when, type MatchSummary, type PlayerResult } from "./types";
 import "../game/GameApp.css";
 import "./results.css";
@@ -21,37 +24,6 @@ interface Me {
   unownedMatches: number;
 }
 
-class ApiError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
-
-/** The sign-in in use; every request sends its token. */
-let auth: TeacherAuth | null = null;
-/** Called when the server says the sign-in is no longer valid */
-let onSignedOut = () => {};
-
-async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
-  const token = await auth?.token();
-  let res: Response;
-  try {
-    res = await fetch(path, {
-      method,
-      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { "content-type": "application/json" } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new ApiError(0, "Couldn't reach the Zeroland server. Check your connection and try again.");
-  }
-  const out = await res.json().catch(() => ({}));
-  if (res.status === 401 && out.error === "signed-out") onSignedOut();
-  if (!res.ok) throw new ApiError(res.status, out.message ?? "Something went wrong.");
-  return out as T;
-}
-
 export default function TeacherPage() {
   const [ready, setReady] = useState<TeacherAuth | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -63,7 +35,7 @@ export default function TeacherPage() {
     let stop = () => {};
     loadTeacherAuth()
       .then((a) => {
-        auth = a;
+        setApiAuth(a, () => void currentAuth()?.signOut());
         setReady(a);
         stop = a.watch(setUser);
       })
@@ -72,12 +44,10 @@ export default function TeacherPage() {
   }, []);
 
   const signOut = useCallback(() => {
-    void auth?.signOut();
+    void currentAuth()?.signOut();
     setMatchId(null);
   }, []);
-  useEffect(() => {
-    onSignedOut = signOut;
-  }, [signOut]);
+  const [tab, setTab] = useState<"results" | "questions" | "settings">("results");
 
   if (loadError) return <Message title="Teacher page">{loadError}</Message>;
   if (!ready || user === undefined) return <div className="loading">Loading…</div>;
@@ -107,7 +77,35 @@ export default function TeacherPage() {
           </button>
         </div>
       </header>
-      {matchId ? <MatchDetail id={matchId} onBack={() => setMatchId(null)} /> : <Home onOpen={setMatchId} />}
+      <nav className="tp-tabs">
+        {(
+          [
+            ["results", "Classes & results"],
+            ["questions", "Questions"],
+            ["settings", "Game settings"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            className={`tp-tab ${tab === id ? "tp-tab-on" : ""}`}
+            onClick={() => {
+              setTab(id);
+              setMatchId(null);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+      {tab === "questions" ? (
+        <QuestionsTab />
+      ) : tab === "settings" ? (
+        <SettingsTab />
+      ) : matchId ? (
+        <MatchDetail id={matchId} onBack={() => setMatchId(null)} />
+      ) : (
+        <Home onOpen={setMatchId} />
+      )}
     </div>
   );
 }
