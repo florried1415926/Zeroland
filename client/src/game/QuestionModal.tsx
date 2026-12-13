@@ -2,6 +2,14 @@ import { useEffect, useState } from "react";
 import type { QuestionMsg, ResultMsg } from "../../../shared/protocol";
 import MathInput from "./MathInput";
 
+/** In a question with code, answers like "for (int i = 1; i <= 3; i++)" or "0 1 2 3" are shown in the code font;
+ *  answers that read as a sentence ("It prints 0 forever", "Nothing") stay in the normal font. */
+export const looksLikeCode = (choice: string) => !/^[A-Z][a-z]+\b/.test(choice.trim());
+const isCodeChoice = (q: { code?: string }, c: string) => (!!q.code || /[;{}]/.test(c)) && looksLikeCode(c);
+/** One answer per row when a code answer is a long line (e.g. a whole for-loop header), so it never breaks mid-line. */
+const wideChoices = (q: { code?: string; choices?: string[] }) =>
+  !!q.choices && q.choices.some((c) => isCodeChoice(q, c) && c.split("\n").some((line) => line.length > 18));
+
 const LEVEL_NAMES = { fundamental: "Fundamental", medium: "Medium", hard: "Hard" } as const;
 
 export interface QuestionModalProps {
@@ -78,7 +86,7 @@ export default function QuestionModal(props: QuestionModalProps) {
             <div className="question-text">{q.text}</div>
             {q.code && <pre className="question-code">{q.code}</pre>}
             {q.kind === "choice" && q.choices && (
-              <div className="choices">
+              <div className={`choices ${wideChoices(q) ? "choices-wide" : ""}`}>
                 {q.choices.map((c, i) => (
                   <button
                     key={i}
@@ -90,7 +98,7 @@ export default function QuestionModal(props: QuestionModalProps) {
                     }}
                   >
                     <span className="choice-key">{i + 1}</span>
-                    {c}
+                    {isCodeChoice(q, c) ? <code className="choice-code">{c}</code> : c}
                   </button>
                 ))}
               </div>

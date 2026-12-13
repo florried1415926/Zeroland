@@ -610,20 +610,27 @@ export default function GameApp() {
 
           <div className="start-section">
             <div className="start-section-title">Make a new room</div>
-            <div className="theme-list" role="radiogroup" aria-label="World">
-              {worlds.map((t) => (
-                <button
-                  key={t.id}
-                  role="radio"
-                  aria-checked={themeId === t.id}
-                  className={`theme-card ${themeId === t.id ? "theme-card-on" : ""}`}
-                  onClick={() => setThemeId(t.id)}
-                >
-                  {t.name}
-                  {t.owner && <small className="theme-owner">by {t.owner}</small>}
-                </button>
-              ))}
-            </div>
+            <label className="start-label" htmlFor="world">
+              World
+            </label>
+            <select id="world" className="start-input world-select" value={themeId} onChange={(e) => setThemeId(e.target.value)}>
+              {(() => {
+                const builtIn = worlds.filter((w) => !w.owner);
+                const teachers = worlds.filter((w) => w.owner);
+                const option = (w: WorldChoice) => (
+                  <option key={w.id} value={w.id}>
+                    {w.owner ? `${w.name} (by ${w.owner})` : w.name}
+                  </option>
+                );
+                if (!teachers.length) return builtIn.map(option);
+                return (
+                  <>
+                    <optgroup label="Your teacher's worlds">{teachers.map(option)}</optgroup>
+                    <optgroup label="Built-in worlds">{builtIn.map(option)}</optgroup>
+                  </>
+                );
+              })()}
+            </select>
             <label className="class-code-label" htmlFor="class-code">
               Class code <span>(optional, from your teacher)</span>
             </label>
@@ -639,7 +646,7 @@ export default function GameApp() {
             />
             {classFound !== undefined && (
               <div className={`class-found ${classFound ? "" : "class-found-none"}`}>
-                {classFound ? `✓ ${classFound}${worlds.length > BUILT_IN.length ? ": your teacher's worlds are listed above" : ""}` : "No class with this code"}
+                {classFound ? `✓ ${classFound}${worlds.length > BUILT_IN.length ? ": your teacher's worlds are in the World list above" : ""}` : "No class with this code"}
               </div>
             )}
             <button className="primary start-button" disabled={busy || !name.trim()} onClick={() => enter("create")}>

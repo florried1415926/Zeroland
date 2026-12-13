@@ -221,6 +221,8 @@ kbd {
 .question-text { font-size: 24px; font-weight: 600; margin: 18px 0; line-height: 1.35; }
 
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.choices-wide { grid-template-columns: 1fr; gap: 8px; }
+.choices-wide .choice { padding: 10px 14px; }
 
 .choice {
   font: inherit;
@@ -239,6 +241,7 @@ kbd {
 
 .choice:hover:not(:disabled) { border-color: #2f6fd8; background: #f4f8ff; }
 .choice-picked { border-color: #2f6fd8; background: #e8f0fe; }
+.choice-code { font-family: ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; font-size: 17px; white-space: pre-wrap; line-height: 1.45; }
 
 .choice-key {
   flex: none;
@@ -324,6 +327,10 @@ kbd {
 .start-or { margin: 16px 0 0; color: #5f6368; font-size: 14px; }
 
 .theme-list { display: grid; gap: 8px; margin-bottom: 10px; }
+.world-select {
+  appearance: none; cursor: pointer; padding-right: 40px; font-weight: 600;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' stroke='%235f6368' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 14px center;
+}
 
 .theme-card {
   font: inherit;
