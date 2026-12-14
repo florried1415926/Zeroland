@@ -40,6 +40,8 @@ export interface MapData {
   icons?: Partial<Record<ResourceType, string>>;
   /** One line about the world, shown on the start screen (teachers' worlds: optional). */
   description?: string;
+  /** Built-in worlds: how the start screen frames the picture, as CSS background size and position (default: cover, centred). */
+  startView?: { size: string; position: string };
   /** The world's colour for the start screen's Create button (built-in worlds). */
   accent?: string;
   /** Teachers' worlds: the game draws the gathering place and podium (built-in pictures already have them). */

@@ -170,6 +170,8 @@ data = {
     "name": "Right on the Angle! - SOHCAHTOA Showdown",
     "description": "Two special right triangles in a pink and gold park. Find the six trig functions and SOHCAHTOA your way to the top.",
     "accent": "#e0478b",
+    # On the start screen: the whole height of the screen, kept to the right, so about two-thirds of the picture shows beside the card
+    "startView": {"size": "auto calc(100% - 80px)", "position": "right 40px center"},
     "width": W, "height": H,
     "background": "/maps/right-angle/background.svg",
     "playground": {"x": G[0], "y": G[1], "r": 150, "name": "Pythagoras Plaza"},

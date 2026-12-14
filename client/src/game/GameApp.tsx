@@ -48,15 +48,24 @@ interface WorldChoice {
   background?: string;
   description?: string;
   accent?: string;
+  startView?: { size: string; position: string };
 }
-const builtIn = (m: MapData): WorldChoice => ({ id: m.id, name: m.name, background: m.background, description: m.description, accent: m.accent });
+const builtIn = (m: MapData): WorldChoice => ({ id: m.id, name: m.name, background: m.background, description: m.description, accent: m.accent, startView: m.startView });
 const BUILT_IN: WorldChoice[] = [builtIn(unitCircleMap as MapData), builtIn(oopsLoopsMap as MapData), builtIn(rightAngleMap as MapData)];
 
 /** The start screen's backdrop: the picked world's own picture, fading in when the pick changes. */
-function WorldBackdrop({ background, dim }: { background?: string; dim?: boolean }) {
+function WorldBackdrop({ background, dim, view }: { background?: string; dim?: boolean; view?: { size: string; position: string } }) {
   return (
     <>
-      {background && <div className="start-backdrop" key={background} style={{ backgroundImage: `url("${background}")` }} />}
+      {/* A world can frame its picture differently (e.g. zoomed out a little); a soft copy fills any edge left uncovered. */}
+      {background && view && <div className="start-backdrop start-backdrop-soft" key={`s-${background}`} style={{ backgroundImage: `url("${background}")` }} />}
+      {background && (
+        <div
+          className="start-backdrop"
+          key={background}
+          style={{ backgroundImage: `url("${background}")`, ...(view ? { backgroundSize: view.size, backgroundPosition: view.position } : {}) }}
+        />
+      )}
       <div className={`start-shade ${dim ? "start-shade-dim" : ""}`} />
     </>
   );
@@ -633,7 +642,7 @@ export default function GameApp() {
     const about = picked?.description || (picked?.owner ? `A world by ${picked.owner}.` : "");
     return (
       <div className="start start-world" key="start">
-        <WorldBackdrop background={picked?.background} />
+        <WorldBackdrop background={picked?.background} view={picked?.startView} />
         <div className="start-card">
           <div className="start-brand">
             <img src="/icons/treasure.svg" alt="" width={48} height={48} />

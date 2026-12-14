@@ -431,10 +431,10 @@ export function registerApi(app: Application) {
   app.get("/api/worlds/available", async (req, res) => {
     try {
       const store = await resultsStore();
-      type Choice = { id: string; name: string; owner?: string; background: string; description?: string; accent?: string };
+      type Choice = { id: string; name: string; owner?: string; background: string; description?: string; accent?: string; startView?: { size: string; position: string } };
       const list: Choice[] = BUILT_IN_WORLDS.map((id) => {
         const m = loadTheme(id).map;
-        return { id, name: m.name, background: m.background, description: m.description, accent: m.accent };
+        return { id, name: m.name, background: m.background, description: m.description, accent: m.accent, startView: m.startView };
       });
       const code = normalizeClassCode(req.query.classCode);
       const c = code ? await store.getClass(code) : null;

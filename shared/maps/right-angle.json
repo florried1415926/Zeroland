@@ -3,6 +3,10 @@
   "name": "Right on the Angle! - SOHCAHTOA Showdown",
   "description": "Two special right triangles in a pink and gold park. Find the six trig functions and SOHCAHTOA your way to the top.",
   "accent": "#e0478b",
+  "startView": {
+    "size": "auto calc(100% - 80px)",
+    "position": "right 40px center"
+  },
   "width": 2400,
   "height": 1800,
   "background": "/maps/right-angle/background.svg",
