@@ -121,8 +121,8 @@ assert.equal(full.questions[0].code, "for (int i = 0; i < 3; i++) {\n    System.
 
 // ---------- Which rooms can use it ----------
 const avail = async (code?: string) => (await api(`/api/worlds/available${code ? `?classCode=${encodeURIComponent(code)}` : ""}`)).worlds.map((w: any) => w.name);
-assert.deepEqual(await avail(), ["Unit Circle World", "Oops! Infinite Loops!"], "without a class code: built-in worlds only");
-assert.deepEqual(await avail(codeA), ["Unit Circle World", "Oops! Infinite Loops!", "Loop Park"]);
+assert.deepEqual(await avail(), ["Unit Circle World", "Oops! Infinite Loops!", "Right on the Angle! - SOHCAHTOA Showdown"], "without a class code: built-in worlds only");
+assert.deepEqual(await avail(codeA), ["Unit Circle World", "Oops! Infinite Loops!", "Right on the Angle! - SOHCAHTOA Showdown", "Loop Park"]);
 {
   // The start screen shows each world's picture and line (built-in: their own; a teacher's: the uploaded picture)
   const full = (await api(`/api/worlds/available?classCode=${encodeURIComponent(codeA)}`)).worlds;
@@ -133,7 +133,7 @@ assert.deepEqual(await avail(codeA), ["Unit Circle World", "Oops! Infinite Loops
   assert.match(park.background, new RegExp(`^/api/worlds/${id}/background\\?v=\\d+$`));
   assert.equal(park.description, "A park where every path is a loop.");
 }
-assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!"], "private: not for other teachers' classes");
+assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!", "Right on the Angle! - SOHCAHTOA Showdown"], "private: not for other teachers' classes");
 await assert.rejects(new Client(URL).create("match", { name: "X", themeId: id }), /type the class code/);
 await assert.rejects(new Client(URL).create("match", { name: "X", themeId: id, classCode: codeB }), /type the class code/);
 
@@ -168,9 +168,9 @@ void near.leave();
 await api(`/api/teacher/worlds/${id}`, A, "PUT", { map: saved.world.map, visibility: "public" });
 const listB = await api("/api/teacher/worlds", B);
 assert.deepEqual(listB.public.map((w: any) => [w.name, w.isAdded]), [["Loop Park", false]]);
-assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!"], "not until B adds it");
+assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!", "Right on the Angle! - SOHCAHTOA Showdown"], "not until B adds it");
 await api(`/api/teacher/worlds/${id}/add`, B, "POST");
-assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!", "Loop Park"]);
+assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!", "Right on the Angle! - SOHCAHTOA Showdown", "Loop Park"]);
 assert.equal((await api(`/api/teacher/worlds/${id}`, B, "PUT", { map: saved.world.map })).status, 404, "B can't change the world");
 
 const contentB = await api(`/api/teacher/content?theme=${id}`, B);
@@ -192,7 +192,7 @@ assert.equal(mineB[1].text, "A's fix for 2", "A's fix reaches what B didn't edit
 
 // Private again: B's classes lose it
 await api(`/api/teacher/worlds/${id}`, A, "PUT", { map: saved.world.map, visibility: "private" });
-assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!"]);
+assert.deepEqual(await avail(codeB), ["Unit Circle World", "Oops! Infinite Loops!", "Right on the Angle! - SOHCAHTOA Showdown"]);
 await assert.rejects(new Client(URL).create("match", { name: "X", themeId: id, classCode: codeB }), /type the class code/);
 
 // Copies saved before this milestone (a full list) are read as changes
@@ -209,7 +209,7 @@ assert.equal((await api("/api/teacher/content?theme=unit-circle", A)).defaults.q
 assert.equal((await api(`/api/teacher/worlds/${id}`, B, "DELETE")).status, 404);
 assert.equal((await api(`/api/teacher/worlds/${id}`, A, "DELETE")).status, 200);
 assert.equal((await api(`/api/worlds/${id}/map`)).status, 404);
-assert.deepEqual(await avail(codeA), ["Unit Circle World", "Oops! Infinite Loops!"]);
+assert.deepEqual(await avail(codeA), ["Unit Circle World", "Oops! Infinite Loops!", "Right on the Angle! - SOHCAHTOA Showdown"]);
 
 console.log("world tests passed");
 await sleep(200);

@@ -44,7 +44,13 @@ export function effectiveQuestions(originals: Question[], c: TeacherContent | nu
   if (!overrides?.length && !removed?.length) return null;
   const changed = new Map((overrides ?? []).map((q) => [q.id, q]));
   const gone = new Set(removed ?? []);
-  const out = originals.filter((q) => !gone.has(q.id)).map((q) => changed.get(q.id) ?? q);
+  const out = originals
+    .filter((q) => !gone.has(q.id))
+    .map((q) => {
+      const c = changed.get(q.id);
+      if (!c) return q;
+      return q.figure ? { ...c, figure: q.figure } : c; // a built-in question's drawing stays when a teacher edits its words
+    });
   const have = new Set(out.map((q) => q.id));
   for (const q of overrides ?? []) if (!have.has(q.id)) out.push(q);
   return out;

@@ -6,7 +6,7 @@ import { loadTheme, type Question, type Theme } from "./content.js";
 import { overlaps, randomSpawn, INTERACT_RADIUS } from "../../shared/movement.js";
 import { ICON_KEYS, RESOURCE_TYPES, typeName, type MapData, type MapLocation, type Obstacle, type ResourceType } from "../../shared/mapTypes.js";
 
-export const BUILT_IN_WORLDS = ["unit-circle", "oops-loops"];
+export const BUILT_IN_WORLDS = ["unit-circle", "oops-loops", "right-angle"];
 export const WORLD_W = 2400;
 export const WORLD_H = 1800;
 

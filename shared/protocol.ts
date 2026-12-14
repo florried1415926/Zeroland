@@ -20,6 +20,8 @@ export interface QuestionMsg {
   text: string;
   /** Code shown under the question (line breaks and indents kept) */
   code?: string;
+  /** A drawing for the question (built-in questions only), as SVG text */
+  figure?: string;
   choices?: string[];
   reward: string; // e.g. "+4 living, +1 supply"
   isRetry: boolean; // true when this is a backup after a wrong answer

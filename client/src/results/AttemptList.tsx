@@ -1,6 +1,7 @@
 // The list of questions a student attempted in one match, with their answer, the correct answer and the
 // explanation. Used on the student's review page and in the teacher's view of one student.
 import { LEVEL_NAMES, TYPE_ICON, nameOf, type Attempt } from "./types";
+import { figureSrc } from "../figure";
 
 export default function AttemptList({ attempts, you, names }: { attempts: Attempt[]; you: boolean; names?: Record<string, string> | null }) {
   if (attempts.length === 0) {
@@ -37,6 +38,7 @@ function AttemptCard({ a, you, names }: { a: Attempt; you: boolean; names?: Reco
       </div>
       <div className="rv-question">{a.text}</div>
       {a.code && <pre className="rv-code">{a.code}</pre>}
+      {a.figure && <img className="rv-figure" src={figureSrc(a.figure)} alt="The drawing that came with this question" />}
 
       {state === "open" ? (
         <p className="rv-note">Time ran out before {you ? "you" : "they"} answered, so this question was cancelled.</p>

@@ -2,7 +2,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import express, { type Application, type Request, type Response } from "express";
 import { adminApp, webConfig } from "./firebase.js";
-import { loadTheme } from "./content.js";
+import { loadTheme, withFigures } from "./content.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
 import { typeIcon } from "../../shared/mapTypes.js";
 import { checkQuestions, checkSettings, effectiveQuestions, locationDegrees, MIN_BACKUPS, toOverrides } from "./teacherContent.js";
@@ -186,7 +186,10 @@ export function registerApi(app: Application) {
 
   app.get(
     "/api/teacher/matches/:id",
-    teacherRoute(async (t, store, req) => ownMatch(store, t, String(req.params.id))),
+    teacherRoute(async (t, store, req) => {
+      const found = await ownMatch(store, t, String(req.params.id));
+      return { ...found, players: found.players.map((p) => withFigures(found.match.themeId, p)) };
+    }),
   );
 
   app.delete(
@@ -504,7 +507,7 @@ export function registerApi(app: Application) {
           code: match.code, themeName: match.themeName, startedAt: match.startedAt, endedAt: match.endedAt,
           expiresAt: match.expiresAt, playerCount: match.playerCount, typeNames: match.typeNames ?? null,
         },
-        player,
+        player: withFigures(match.themeId, player),
       });
     } catch (e) {
       console.error("Review API error:", e);

@@ -18,6 +18,8 @@ export interface Question {
   text: string;
   /** Code shown under the question in a monospace box (line breaks and indents kept), e.g. a Java loop */
   code?: string;
+  /** Built-in questions only: a small drawing (SVG text) shown with the question, e.g. a right triangle */
+  figure?: string;
   choices?: string[]; // the first is correct
   answer: string;
   explanation: string;
@@ -42,6 +44,24 @@ function findRoot(): string {
 export const ROOT = findRoot();
 
 const cache = new Map<string, Theme>();
+
+/** A built-in question's drawing, looked up when results are read (it is not saved with every answer). */
+export function figureFor(themeId: string, questionId: string): string | undefined {
+  if (!/^[a-z0-9-]+$/.test(themeId) || themeId.startsWith("w-")) return undefined;
+  try {
+    return loadTheme(themeId).questions.find((q) => q.id === questionId)?.figure;
+  } catch {
+    return undefined;
+  }
+}
+/** Adds the drawings back to saved answers, for the review and teacher pages. */
+export const withFigures = <P extends { attempts: { questionId: string }[] }>(themeId: string, p: P): P => ({
+  ...p,
+  attempts: p.attempts.map((a) => {
+    const figure = figureFor(themeId, a.questionId);
+    return figure ? { ...a, figure } : a;
+  }),
+});
 
 export function loadTheme(themeId: string): Theme {
   if (!/^[a-z0-9-]+$/.test(themeId)) throw new Error(`Bad theme id: ${themeId}`);

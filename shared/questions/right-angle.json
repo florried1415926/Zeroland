@@ -1,0 +1,615 @@
+{
+ "themeId": "right-angle",
+ "questions": [
+  {
+   "id": "T-01",
+   "slot": "loc-a",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find sin 30°.",
+   "answer": "1/2",
+   "explanation": "In a 30-60-90 triangle the sides are 1, √3, 2. The side opposite 30° is 1 and the hypotenuse is 2, so sin 30° = 1/2.",
+   "value": 0.49999999999999994
+  },
+  {
+   "id": "T-02",
+   "slot": "loc-ab",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find cos 30°.",
+   "answer": "√3/2",
+   "explanation": "Next to the 30° angle is the long leg √3; the hypotenuse is 2. cos = adjacent/hypotenuse = √3/2.",
+   "value": 0.8660254037844387
+  },
+  {
+   "id": "T-03",
+   "slot": "loc-b",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find tan 45°.",
+   "answer": "1",
+   "explanation": "A 45-45-90 triangle has legs 1 and 1, so tan 45° = opposite/adjacent = 1/1 = 1.",
+   "value": 0.9999999999999999
+  },
+  {
+   "id": "T-04",
+   "slot": "loc-bc",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find sin 45°.",
+   "answer": "√2/2",
+   "explanation": "The sides are 1, 1, √2. sin 45° = 1/√2, which is √2/2 after rationalizing.",
+   "value": 0.7071067811865475
+  },
+  {
+   "id": "T-05",
+   "slot": "loc-c",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find cos 60°.",
+   "answer": "1/2",
+   "explanation": "Next to the 60° angle is the short leg 1; the hypotenuse is 2. cos 60° = 1/2.",
+   "value": 0.5000000000000001
+  },
+  {
+   "id": "T-06",
+   "slot": "loc-ca",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find tan 60°.",
+   "answer": "√3",
+   "explanation": "Opposite 60° is the long leg √3, next to it is the short leg 1. tan 60° = √3/1 = √3.",
+   "value": 1.7320508075688767
+  },
+  {
+   "id": "T-07",
+   "slot": "loc-d",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find sin θ.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M272.0 190.0L88.0 190.0L272.0 52.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M256.0 190.0V174.0H272.0\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"166.7\" y=\"208.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">4</text><text x=\"294.5\" y=\"113.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">3</text><text x=\"160.8\" y=\"107.8\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">5</text><path d=\"M128.0 190.0A40 40 0 0 0 120.0 166.0\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"140.6\" y=\"172.5\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">θ</text></svg>",
+   "answer": "3/5",
+   "explanation": "The side across from θ is 3 and the hypotenuse is 5. SOH: sin θ = opposite/hypotenuse = 3/5.",
+   "value": 0.6
+  },
+  {
+   "id": "T-08",
+   "slot": "loc-de",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find cos θ.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M145.5 190.0L214.5 190.0L145.5 52.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M161.5 190.0V174.0H145.5\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"185.8\" y=\"211.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">5</text><text x=\"128.5\" y=\"105.4\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">12</text><text x=\"190.7\" y=\"101.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">13</text><path d=\"M145.5 92.0A40 40 0 0 0 163.4 87.8\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"162.3\" y=\"123.3\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">θ</text></svg>",
+   "answer": "12/13",
+   "explanation": "The side next to θ (not the hypotenuse) is 12. CAH: cos θ = adjacent/hypotenuse = 12/13.",
+   "value": 0.9230769230769231
+  },
+  {
+   "id": "T-09",
+   "slot": "loc-e",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find tan X.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M216.8 190.0L143.2 190.0L216.8 52.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M200.8 190.0V174.0H216.8\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"173.8\" y=\"211.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">8</text><text x=\"234.3\" y=\"106.0\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">15</text><text x=\"168.7\" y=\"101.6\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">17</text><text x=\"128.6\" y=\"203.7\" font-size=\"22\" font-weight=\"800\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">X</text><text x=\"226.2\" y=\"207.6\" font-size=\"22\" font-weight=\"800\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">Z</text><text x=\"222.0\" y=\"32.7\" font-size=\"22\" font-weight=\"800\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">Y</text></svg>",
+   "answer": "15/8",
+   "explanation": "From X, the opposite side is YZ = 15 and the adjacent side is XZ = 8. TOA: tan X = 15/8.",
+   "value": 1.875
+  },
+  {
+   "id": "T-10",
+   "slot": "loc-ef",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find csc θ.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M46.0 188.0L314.0 188.0L46.0 54.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M62.0 188.0V172.0H46.0\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"197.0\" y=\"203.6\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">24</text><text x=\"22.7\" y=\"115.7\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">7</text><text x=\"201.5\" y=\"111.2\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">25</text><path d=\"M274.0 188.0A40 40 0 0 1 278.2 170.1\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"242.7\" y=\"171.2\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">θ</text></svg>",
+   "answer": "25/7",
+   "explanation": "csc is the reciprocal of sin. sin θ = 7/25, so csc θ = hypotenuse/opposite = 25/7.",
+   "value": 3.5714285714285716
+  },
+  {
+   "id": "T-11",
+   "slot": "loc-f",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find sec θ.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M272.0 190.0L88.0 190.0L272.0 52.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M256.0 190.0V174.0H272.0\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"166.7\" y=\"208.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">8</text><text x=\"294.5\" y=\"113.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">6</text><text x=\"160.8\" y=\"107.8\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">10</text><path d=\"M272.0 82.0A30 30 0 0 1 248.0 70.0\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"249.6\" y=\"96.7\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">θ</text></svg>",
+   "answer": "5/3",
+   "explanation": "sec is the reciprocal of cos. cos θ = 6/10, so sec θ = hypotenuse/adjacent = 10/6 = 5/3.",
+   "value": 1.6666666666666667
+  },
+  {
+   "id": "T-12",
+   "slot": "loc-fd",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find tan 30°.",
+   "answer": "√3/3",
+   "explanation": "Opposite 30° is 1, next to it is √3. tan 30° = 1/√3, which is √3/3 after rationalizing.",
+   "value": 0.5773502691896257
+  },
+  {
+   "id": "T-13",
+   "slot": "loc-a",
+   "level": "medium",
+   "kind": "math",
+   "text": "Find csc 30°.",
+   "answer": "2",
+   "explanation": "csc 30° = 1/sin 30° = 1/(1/2) = 2. (Hypotenuse 2 over the opposite side 1.)",
+   "value": 2.0000000000000004
+  },
+  {
+   "id": "T-14",
+   "slot": "loc-ab",
+   "level": "medium",
+   "kind": "math",
+   "text": "Find sec 45°.",
+   "answer": "√2",
+   "explanation": "sec 45° = 1/cos 45° = hypotenuse/adjacent = √2/1 = √2.",
+   "value": 1.414213562373095
+  },
+  {
+   "id": "T-15",
+   "slot": "loc-b",
+   "level": "medium",
+   "kind": "math",
+   "text": "Find cot 60°.",
+   "answer": "√3/3",
+   "explanation": "cot 60° = adjacent/opposite = 1/√3 = √3/3.",
+   "value": 0.577350269189626
+  },
+  {
+   "id": "T-16",
+   "slot": "loc-bc",
+   "level": "medium",
+   "kind": "math",
+   "text": "Find sec 30°.",
+   "answer": "2√3/3",
+   "explanation": "sec 30° = hypotenuse/adjacent = 2/√3 = 2√3/3 after rationalizing.",
+   "value": 1.1547005383792515
+  },
+  {
+   "id": "T-17",
+   "slot": "loc-c",
+   "level": "medium",
+   "kind": "math",
+   "text": "Find csc 60°.",
+   "answer": "2√3/3",
+   "explanation": "csc 60° = hypotenuse/opposite = 2/√3 = 2√3/3 after rationalizing.",
+   "value": 1.1547005383792517
+  },
+  {
+   "id": "T-18",
+   "slot": "loc-ca",
+   "level": "medium",
+   "kind": "math",
+   "text": "Find cot 45°.",
+   "answer": "1",
+   "explanation": "cot 45° = adjacent/opposite = 1/1 = 1.",
+   "value": 1.0000000000000002
+  },
+  {
+   "id": "T-19",
+   "slot": "loc-d",
+   "level": "medium",
+   "kind": "math",
+   "text": "A right triangle has a 30° angle and a hypotenuse of 12. How long is the side opposite the 30° angle?",
+   "answer": "6",
+   "explanation": "sin 30° = x/12, so x = 12 · 1/2 = 6. (In a 30-60-90 triangle the short leg is half the hypotenuse.)",
+   "value": 5.999999999999999
+  },
+  {
+   "id": "T-20",
+   "slot": "loc-de",
+   "level": "medium",
+   "kind": "math",
+   "text": "sin θ = 3/5. Find x.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M272.0 190.0L88.0 190.0L272.0 52.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M256.0 190.0V174.0H272.0\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"294.5\" y=\"113.3\" font-size=\"24\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">x</text><text x=\"160.8\" y=\"107.8\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">20</text><path d=\"M128.0 190.0A40 40 0 0 0 120.0 166.0\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"140.6\" y=\"172.5\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">θ</text></svg>",
+   "answer": "12",
+   "explanation": "x is opposite θ, so sin θ = x/20 = 3/5 and x = 20 · 3/5 = 12.",
+   "value": 12.0
+  },
+  {
+   "id": "T-21",
+   "slot": "loc-e",
+   "level": "medium",
+   "kind": "math",
+   "text": "Find x.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M88.0 190.0L272.0 190.0L88.0 52.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M104.0 190.0V174.0H88.0\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"193.3\" y=\"208.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">8</text><text x=\"65.5\" y=\"113.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">6</text><text x=\"199.2\" y=\"107.8\" font-size=\"24\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">x</text></svg>",
+   "answer": "10",
+   "explanation": "x is the hypotenuse. Pythagorean theorem: 6² + 8² = 36 + 64 = 100, and √100 = 10.",
+   "value": 10.0
+  },
+  {
+   "id": "T-22",
+   "slot": "loc-ef",
+   "level": "medium",
+   "kind": "math",
+   "text": "Find x.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M314.0 188.0L46.0 188.0L314.0 54.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M298.0 188.0V172.0H314.0\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"163.0\" y=\"203.6\" font-size=\"24\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">x</text><text x=\"337.3\" y=\"115.7\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">5</text><text x=\"158.5\" y=\"111.2\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">13</text></svg>",
+   "answer": "12",
+   "explanation": "x is a leg: 5² + x² = 13², so x² = 169 − 25 = 144 and x = 12.",
+   "value": 12.0
+  },
+  {
+   "id": "T-23",
+   "slot": "loc-f",
+   "level": "medium",
+   "kind": "choice",
+   "text": "Which set-up finds angle A?",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M231.8 190.0L128.2 190.0L231.8 52.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M215.8 190.0V174.0H231.8\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"251.7\" y=\"108.8\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">4</text><text x=\"165.6\" y=\"103.4\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">5</text><path d=\"M158.2 190.0A30 30 0 0 0 146.2 166.0\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"173.0\" y=\"167.6\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">A</text></svg>",
+   "choices": [
+    "A = sin⁻¹(4/5)",
+    "A = cos⁻¹(4/5)",
+    "A = tan⁻¹(4/5)",
+    "A = sin⁻¹(5/4)"
+   ],
+   "answer": "A = sin⁻¹(4/5)",
+   "explanation": "Opposite and hypotenuse go with sine (SOH), so A = sin⁻¹(4/5)."
+  },
+  {
+   "id": "T-24",
+   "slot": "loc-fd",
+   "level": "medium",
+   "kind": "choice",
+   "text": "Which set-up finds angle A?",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M314.0 188.0L46.0 188.0L314.0 54.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M298.0 188.0V172.0H314.0\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"163.0\" y=\"203.6\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">24</text><text x=\"337.3\" y=\"115.7\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">7</text><path d=\"M314.0 84.0A30 30 0 0 1 287.2 67.4\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"287.7\" y=\"96.5\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">A</text></svg>",
+   "choices": [
+    "A = tan⁻¹(24/7)",
+    "A = tan⁻¹(7/24)",
+    "A = sin⁻¹(24/7)",
+    "A = cos⁻¹(7/24)"
+   ],
+   "answer": "A = tan⁻¹(24/7)",
+   "explanation": "Opposite and adjacent go with tangent (TOA), so A = tan⁻¹(24/7)."
+  },
+  {
+   "id": "T-25",
+   "slot": "loc-a",
+   "level": "hard",
+   "kind": "math",
+   "text": "In a 30-60-90 triangle, the long leg is 6. How long is the hypotenuse?",
+   "answer": "4√3",
+   "explanation": "The long leg is √3 times the short leg, so the short leg is 6/√3 = 2√3. The hypotenuse is twice that: 4√3.",
+   "value": 6.92820323027551
+  },
+  {
+   "id": "T-26",
+   "slot": "loc-ab",
+   "level": "hard",
+   "kind": "math",
+   "text": "In a 45-45-90 triangle, the hypotenuse is 8. How long is each leg?",
+   "answer": "4√2",
+   "explanation": "Each leg = hypotenuse/√2 = 8/√2 = 8√2/2 = 4√2.",
+   "value": 5.656854249492381
+  },
+  {
+   "id": "T-27",
+   "slot": "loc-b",
+   "level": "hard",
+   "kind": "math",
+   "text": "In a 30-60-90 triangle, the hypotenuse is 10. How long is the long leg?",
+   "answer": "5√3",
+   "explanation": "Step 1: the short leg is half the hypotenuse, 5. Step 2: the long leg is √3 times the short leg, 5√3.",
+   "value": 8.660254037844386
+  },
+  {
+   "id": "T-28",
+   "slot": "loc-bc",
+   "level": "hard",
+   "kind": "math",
+   "text": "Solve for x: 12 sin 30° = x + 2",
+   "answer": "4",
+   "explanation": "sin 30° = 1/2, so 12 · 1/2 = 6. Then 6 = x + 2, so x = 4.",
+   "value": 3.999999999999999
+  },
+  {
+   "id": "T-29",
+   "slot": "loc-c",
+   "level": "hard",
+   "kind": "math",
+   "text": "Solve for x: 2x = 8 cos 60°",
+   "answer": "2",
+   "explanation": "cos 60° = 1/2, so 8 · 1/2 = 4. Then 2x = 4, so x = 2.",
+   "value": 2.0000000000000004
+  },
+  {
+   "id": "T-30",
+   "slot": "loc-ca",
+   "level": "hard",
+   "kind": "math",
+   "text": "A 45-45-90 triangle has a hypotenuse of 6√2. What is its area?",
+   "answer": "18",
+   "explanation": "Step 1: each leg is 6√2/√2 = 6. Step 2: area = (1/2) · 6 · 6 = 18.",
+   "value": 18.000000000000007
+  },
+  {
+   "id": "T-31",
+   "slot": "loc-d",
+   "level": "hard",
+   "kind": "choice",
+   "text": "A 20 ft ladder leans against a wall and makes a 60° angle with the ground. Which equation finds how high up the wall it reaches (h)?",
+   "choices": [
+    "sin 60° = h/20",
+    "cos 60° = h/20",
+    "tan 60° = h/20",
+    "sin 60° = 20/h"
+   ],
+   "answer": "sin 60° = h/20",
+   "explanation": "The height is opposite the 60° angle and the ladder is the hypotenuse: SOH gives sin 60° = h/20."
+  },
+  {
+   "id": "T-32",
+   "slot": "loc-de",
+   "level": "hard",
+   "kind": "choice",
+   "text": "A tree casts a 30 m shadow when the sun's angle of elevation is 35°. Which equation finds the tree's height (h)?",
+   "choices": [
+    "tan 35° = h/30",
+    "sin 35° = h/30",
+    "cos 35° = h/30",
+    "tan 35° = 30/h"
+   ],
+   "answer": "tan 35° = h/30",
+   "explanation": "The height is opposite the 35° angle and the shadow is adjacent to it: TOA gives tan 35° = h/30."
+  },
+  {
+   "id": "T-33",
+   "slot": "loc-e",
+   "level": "hard",
+   "kind": "choice",
+   "text": "A ramp rises 2 ft and makes a 5° angle with the ground. Which equation finds the length of the ramp (L)?",
+   "choices": [
+    "sin 5° = 2/L",
+    "tan 5° = 2/L",
+    "cos 5° = 2/L",
+    "sin 5° = L/2"
+   ],
+   "answer": "sin 5° = 2/L",
+   "explanation": "The rise is opposite the 5° angle and the ramp itself is the hypotenuse: SOH gives sin 5° = 2/L."
+  },
+  {
+   "id": "T-34",
+   "slot": "loc-ef",
+   "level": "hard",
+   "kind": "choice",
+   "text": "A plane flying 3000 ft high sees the airport at a 25° angle of depression. Which equation finds the horizontal distance to the airport (d)?",
+   "choices": [
+    "tan 25° = 3000/d",
+    "tan 25° = d/3000",
+    "sin 25° = 3000/d",
+    "cos 25° = 3000/d"
+   ],
+   "answer": "tan 25° = 3000/d",
+   "explanation": "The angle of depression equals the angle of elevation from the airport. The height 3000 is opposite it and d is adjacent: tan 25° = 3000/d."
+  },
+  {
+   "id": "T-35",
+   "slot": "loc-f",
+   "level": "hard",
+   "kind": "choice",
+   "text": "A 10 ft ladder reaches 8 ft up a wall. Which set-up finds the angle θ between the ladder and the ground?",
+   "choices": [
+    "θ = sin⁻¹(8/10)",
+    "θ = cos⁻¹(8/10)",
+    "θ = tan⁻¹(8/10)",
+    "θ = sin⁻¹(10/8)"
+   ],
+   "answer": "θ = sin⁻¹(8/10)",
+   "explanation": "The height 8 is opposite θ and the ladder 10 is the hypotenuse, so θ = sin⁻¹(8/10)."
+  },
+  {
+   "id": "T-36",
+   "slot": "loc-fd",
+   "level": "hard",
+   "kind": "math",
+   "text": "In a right triangle, cos θ = 5/13 and the hypotenuse is 26. How long is the side opposite θ?",
+   "answer": "24",
+   "explanation": "Step 1: adjacent = 26 · 5/13 = 10. Step 2: 10² + b² = 26², so b² = 676 − 100 = 576 and b = 24.",
+   "value": 24.0
+  },
+  {
+   "id": "T-B01",
+   "slot": "backup-living",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find sin 60°.",
+   "answer": "√3/2",
+   "explanation": "Opposite 60° is the long leg √3 and the hypotenuse is 2, so sin 60° = √3/2.",
+   "value": 0.8660254037844386
+  },
+  {
+   "id": "T-B02",
+   "slot": "backup-living",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find cos 45°.",
+   "answer": "√2/2",
+   "explanation": "cos 45° = 1/√2 = √2/2 after rationalizing.",
+   "value": 0.7071067811865476
+  },
+  {
+   "id": "T-B03",
+   "slot": "backup-living",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find sin θ.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M88.0 190.0L272.0 190.0L88.0 52.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M104.0 190.0V174.0H88.0\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"193.3\" y=\"208.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">12</text><text x=\"65.5\" y=\"113.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">9</text><text x=\"199.2\" y=\"107.8\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">15</text><path d=\"M232.0 190.0A40 40 0 0 1 240.0 166.0\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"219.4\" y=\"172.5\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">θ</text></svg>",
+   "answer": "3/5",
+   "explanation": "sin θ = opposite/hypotenuse = 9/15 = 3/5.",
+   "value": 0.6
+  },
+  {
+   "id": "T-B04",
+   "slot": "backup-living",
+   "level": "medium",
+   "kind": "math",
+   "text": "A right triangle has a 45° angle and legs of 5. How long is the hypotenuse?",
+   "answer": "5√2",
+   "explanation": "In a 45-45-90 triangle the hypotenuse is √2 times a leg: 5√2.",
+   "value": 7.071067811865475
+  },
+  {
+   "id": "T-B05",
+   "slot": "backup-living",
+   "level": "medium",
+   "kind": "math",
+   "text": "A right triangle has legs 1 and 1. How long is the hypotenuse?",
+   "answer": "√2",
+   "explanation": "1² + 1² = 2, so the hypotenuse is √2. That's the 45-45-90 triangle.",
+   "value": 1.4142135623730951
+  },
+  {
+   "id": "T-B06",
+   "slot": "backup-living",
+   "level": "medium",
+   "kind": "choice",
+   "text": "Which set-up finds angle A?",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M46.0 188.0L314.0 188.0L46.0 54.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M62.0 188.0V172.0H46.0\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"197.0\" y=\"203.6\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">12</text><text x=\"201.5\" y=\"111.2\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">13</text><path d=\"M274.0 188.0A40 40 0 0 1 278.2 170.1\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"242.7\" y=\"171.2\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">A</text></svg>",
+   "choices": [
+    "A = cos⁻¹(12/13)",
+    "A = sin⁻¹(12/13)",
+    "A = tan⁻¹(12/13)",
+    "A = cos⁻¹(13/12)"
+   ],
+   "answer": "A = cos⁻¹(12/13)",
+   "explanation": "Adjacent and hypotenuse go with cosine (CAH), so A = cos⁻¹(12/13)."
+  },
+  {
+   "id": "T-B07",
+   "slot": "backup-living",
+   "level": "hard",
+   "kind": "math",
+   "text": "In a 30-60-90 triangle, the long leg is 9. How long is the short leg?",
+   "answer": "3√3",
+   "explanation": "Short leg = long leg/√3 = 9/√3 = 9√3/3 = 3√3.",
+   "value": 5.196152422706634
+  },
+  {
+   "id": "T-B08",
+   "slot": "backup-living",
+   "level": "hard",
+   "kind": "choice",
+   "text": "From the top of a 40 m lighthouse, a boat is seen at a 20° angle of depression. Which equation finds the boat's distance from the lighthouse (d)?",
+   "choices": [
+    "tan 20° = 40/d",
+    "tan 20° = d/40",
+    "sin 20° = 40/d",
+    "cos 20° = d/40"
+   ],
+   "answer": "tan 20° = 40/d",
+   "explanation": "The angle at the boat is also 20°. The height 40 is opposite it and d is adjacent: tan 20° = 40/d."
+  },
+  {
+   "id": "T-B09",
+   "slot": "backup-living",
+   "level": "hard",
+   "kind": "math",
+   "text": "Solve for x: x · sec 60° = 10",
+   "answer": "5",
+   "explanation": "sec 60° = 1/cos 60° = 2. Then 2x = 10, so x = 5.",
+   "value": 5.000000000000001
+  },
+  {
+   "id": "T-B10",
+   "slot": "backup-treasure",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find tan θ.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M214.5 190.0L145.5 190.0L214.5 52.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M198.5 190.0V174.0H214.5\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"174.2\" y=\"211.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">5</text><text x=\"231.5\" y=\"105.4\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">12</text><text x=\"169.3\" y=\"101.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">13</text><path d=\"M214.5 92.0A40 40 0 0 1 196.6 87.8\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"197.7\" y=\"123.3\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">θ</text></svg>",
+   "answer": "5/12",
+   "explanation": "TOA: tan θ = opposite/adjacent = 5/12.",
+   "value": 0.4166666666666667
+  },
+  {
+   "id": "T-B11",
+   "slot": "backup-treasure",
+   "level": "fundamental",
+   "kind": "choice",
+   "text": "In SOHCAHTOA, what does CAH mean?",
+   "choices": [
+    "cos = adjacent/hypotenuse",
+    "cos = opposite/hypotenuse",
+    "cos = adjacent/opposite",
+    "cos = hypotenuse/adjacent"
+   ],
+   "answer": "cos = adjacent/hypotenuse",
+   "explanation": "C-A-H: Cosine is Adjacent over Hypotenuse."
+  },
+  {
+   "id": "T-B12",
+   "slot": "backup-treasure",
+   "level": "fundamental",
+   "kind": "math",
+   "text": "Find cot θ.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M128.2 190.0L231.8 190.0L128.2 52.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M144.2 190.0V174.0H128.2\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"188.4\" y=\"210.6\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">3</text><text x=\"108.3\" y=\"108.8\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">4</text><text x=\"194.4\" y=\"103.4\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">5</text><path d=\"M128.2 92.0A40 40 0 0 0 152.2 84.0\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"145.8\" y=\"104.6\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">θ</text></svg>",
+   "answer": "4/3",
+   "explanation": "cot is the reciprocal of tan. tan θ = 3/4, so cot θ = adjacent/opposite = 4/3.",
+   "value": 1.3333333333333333
+  },
+  {
+   "id": "T-B13",
+   "slot": "backup-treasure",
+   "level": "medium",
+   "kind": "math",
+   "text": "tan θ = 3/4. Find x.",
+   "figure": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 360 230\" width=\"360\" height=\"230\" font-family=\"Inter, Arial, sans-serif\"><path d=\"M88.0 190.0L272.0 190.0L88.0 52.0Z\" fill=\"#fde4ef\" stroke=\"#c43c7d\" stroke-width=\"3\" stroke-linejoin=\"round\"/><path d=\"M104.0 190.0V174.0H88.0\" fill=\"none\" stroke=\"#c43c7d\" stroke-width=\"2.5\"/><text x=\"193.3\" y=\"208.3\" font-size=\"22\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\">8</text><text x=\"65.5\" y=\"113.3\" font-size=\"24\" font-weight=\"700\" fill=\"#1d1d1f\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">x</text><path d=\"M232.0 190.0A40 40 0 0 1 240.0 166.0\" fill=\"none\" stroke=\"#e0478b\" stroke-width=\"2.5\"/><text x=\"219.4\" y=\"172.5\" font-size=\"22\" font-weight=\"700\" fill=\"#e0478b\" text-anchor=\"middle\" dominant-baseline=\"middle\" font-style=\"italic\">θ</text></svg>",
+   "answer": "6",
+   "explanation": "x is opposite θ and 8 is next to it, so tan θ = x/8 = 3/4 and x = 8 · 3/4 = 6.",
+   "value": 6.0
+  },
+  {
+   "id": "T-B14",
+   "slot": "backup-treasure",
+   "level": "medium",
+   "kind": "math",
+   "text": "Find csc 45°.",
+   "answer": "√2",
+   "explanation": "csc 45° = hypotenuse/opposite = √2/1 = √2.",
+   "value": 1.4142135623730951
+  },
+  {
+   "id": "T-B15",
+   "slot": "backup-treasure",
+   "level": "medium",
+   "kind": "math",
+   "text": "A right triangle has legs 1 and √3. How long is the hypotenuse?",
+   "answer": "2",
+   "explanation": "1² + (√3)² = 1 + 3 = 4, so the hypotenuse is 2. That's the 30-60-90 triangle.",
+   "value": 2.0
+  },
+  {
+   "id": "T-B16",
+   "slot": "backup-treasure",
+   "level": "hard",
+   "kind": "math",
+   "text": "In a 45-45-90 triangle, each leg is √6. How long is the hypotenuse?",
+   "answer": "2√3",
+   "explanation": "Hypotenuse = leg · √2 = √6 · √2 = √12 = 2√3.",
+   "value": 3.464101615137754
+  },
+  {
+   "id": "T-B17",
+   "slot": "backup-treasure",
+   "level": "hard",
+   "kind": "choice",
+   "text": "A hiker walks 500 m up a straight trail that rises at a 12° angle. Which equation finds how much height she gains (h)?",
+   "choices": [
+    "sin 12° = h/500",
+    "cos 12° = h/500",
+    "tan 12° = h/500",
+    "sin 12° = 500/h"
+   ],
+   "answer": "sin 12° = h/500",
+   "explanation": "The trail is the hypotenuse and the height gained is opposite the 12° angle: sin 12° = h/500."
+  },
+  {
+   "id": "T-B18",
+   "slot": "backup-treasure",
+   "level": "hard",
+   "kind": "math",
+   "text": "In a right triangle, tan θ = 8/15 and the hypotenuse is 34. How long is the side adjacent to θ?",
+   "answer": "30",
+   "explanation": "Step 1: the sides are 8k, 15k and 17k (8² + 15² = 17²). Step 2: 17k = 34, so k = 2 and the adjacent side is 15 · 2 = 30.",
+   "value": 30.0
+  }
+ ]
+}

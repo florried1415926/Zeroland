@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { QuestionMsg, ResultMsg } from "../../../shared/protocol";
 import MathInput from "./MathInput";
+import { figureSrc } from "../figure";
 
 /** In a question with code, answers like "for (int i = 1; i <= 3; i++)" or "0 1 2 3" are shown in the code font;
  *  answers that read as a sentence ("It prints 0 forever", "Nothing") stay in the normal font. */
@@ -85,6 +86,7 @@ export default function QuestionModal(props: QuestionModalProps) {
             {q.isRetry && <div className="retry-note">Here's a different question at the same level.</div>}
             <div className="question-text">{q.text}</div>
             {q.code && <pre className="question-code">{q.code}</pre>}
+            {q.figure && <img className="question-figure" src={figureSrc(q.figure)} alt="A drawing for this question" />}
             {q.kind === "choice" && q.choices && (
               <div className={`choices ${wideChoices(q) ? "choices-wide" : ""}`}>
                 {q.choices.map((c, i) => (
@@ -150,6 +152,7 @@ export default function QuestionModal(props: QuestionModalProps) {
         )}
         {result && !result.correct && (
           <div className="result result-wrong">
+            {q.figure && <img className="question-figure result-figure" src={figureSrc(q.figure)} alt="The drawing for this question" />}
             <div className="result-title">Not quite.</div>
             <div className="result-answer">
               Correct answer: <strong>{result.correctAnswer}</strong>

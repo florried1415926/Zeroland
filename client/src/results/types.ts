@@ -13,6 +13,8 @@ export interface Attempt {
   kind: "choice" | "math" | "text";
   text: string;
   code?: string;
+  /** A built-in question's drawing (SVG text) */
+  figure?: string;
   choices?: string[];
   given?: string;
   /** null = not finished (still open when time ran out) */

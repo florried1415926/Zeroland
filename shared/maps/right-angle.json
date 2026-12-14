@@ -1,0 +1,237 @@
+{
+  "id": "right-angle",
+  "name": "Right on the Angle! - SOHCAHTOA Showdown",
+  "description": "Two special right triangles in a pink and gold park. Find the six trig functions and SOHCAHTOA your way to the top.",
+  "accent": "#e0478b",
+  "width": 2400,
+  "height": 1800,
+  "background": "/maps/right-angle/background.svg",
+  "playground": {
+    "x": 1215,
+    "y": 600,
+    "r": 150,
+    "name": "Pythagoras Plaza"
+  },
+  "podium": {
+    "first": {
+      "x": 1215,
+      "y": 536
+    },
+    "second": {
+      "x": 1155,
+      "y": 566
+    },
+    "third": {
+      "x": 1275,
+      "y": 581
+    }
+  },
+  "spawn": {
+    "margin": 100
+  },
+  "locations": [
+    {
+      "id": "loc-a",
+      "type": "food",
+      "label": "A",
+      "x": 250,
+      "y": 460,
+      "labelAngle": -106
+    },
+    {
+      "id": "loc-ab",
+      "type": "water",
+      "label": "AB",
+      "x": 250,
+      "y": 1010,
+      "labelAngle": 180
+    },
+    {
+      "id": "loc-b",
+      "type": "shelter",
+      "label": "B",
+      "x": 250,
+      "y": 1560,
+      "labelAngle": 120
+    },
+    {
+      "id": "loc-bc",
+      "type": "treasure",
+      "label": "BC",
+      "x": 568,
+      "y": 1560,
+      "labelAngle": 90
+    },
+    {
+      "id": "loc-c",
+      "type": "food",
+      "label": "C",
+      "x": 885,
+      "y": 1560,
+      "labelAngle": 90
+    },
+    {
+      "id": "loc-ca",
+      "type": "water",
+      "label": "CA",
+      "x": 568,
+      "y": 1010,
+      "labelAngle": -30
+    },
+    {
+      "id": "loc-d",
+      "type": "shelter",
+      "label": "D",
+      "x": 2150,
+      "y": 560,
+      "labelAngle": -63
+    },
+    {
+      "id": "loc-de",
+      "type": "treasure",
+      "label": "DE",
+      "x": 2150,
+      "y": 1060,
+      "labelAngle": 0
+    },
+    {
+      "id": "loc-e",
+      "type": "food",
+      "label": "E",
+      "x": 2150,
+      "y": 1560,
+      "labelAngle": 45
+    },
+    {
+      "id": "loc-ef",
+      "type": "water",
+      "label": "EF",
+      "x": 1650,
+      "y": 1560,
+      "labelAngle": 90
+    },
+    {
+      "id": "loc-f",
+      "type": "shelter",
+      "label": "F",
+      "x": 1150,
+      "y": 1560,
+      "labelAngle": 90
+    },
+    {
+      "id": "loc-fd",
+      "type": "treasure",
+      "label": "FD",
+      "x": 1650,
+      "y": 1060,
+      "labelAngle": -135
+    }
+  ],
+  "obstacles": [
+    {
+      "x": 470,
+      "y": 1230,
+      "r": 95
+    },
+    {
+      "x": 1830,
+      "y": 1330,
+      "r": 110
+    },
+    {
+      "x": 110,
+      "y": 108,
+      "r": 48
+    },
+    {
+      "x": 230,
+      "y": 212,
+      "r": 40
+    },
+    {
+      "x": 600,
+      "y": 160,
+      "r": 44
+    },
+    {
+      "x": 1840,
+      "y": 138,
+      "r": 48
+    },
+    {
+      "x": 2010,
+      "y": 242,
+      "r": 40
+    },
+    {
+      "x": 2290,
+      "y": 150,
+      "r": 44
+    },
+    {
+      "x": 2300,
+      "y": 1680,
+      "r": 44
+    },
+    {
+      "x": 90,
+      "y": 1702,
+      "r": 40
+    },
+    {
+      "x": 1010,
+      "y": 1702,
+      "r": 40
+    },
+    {
+      "x": 680,
+      "y": 682,
+      "r": 40
+    },
+    {
+      "x": 1600,
+      "y": 741,
+      "r": 42
+    },
+    {
+      "x": 820,
+      "y": 360,
+      "w": 67,
+      "h": 67
+    },
+    {
+      "x": 2290,
+      "y": 940,
+      "w": 67,
+      "h": 67
+    },
+    {
+      "x": 930,
+      "y": 950,
+      "r": 70
+    },
+    {
+      "x": 1265,
+      "y": 990,
+      "r": 70
+    },
+    {
+      "x": 1460,
+      "y": 930,
+      "r": 70
+    }
+  ],
+  "names": {
+    "food": "Strawberry Donut",
+    "water": "Pink Drink",
+    "shelter": "Castle Tower",
+    "treasure": "Triangle Gem"
+  },
+  "icons": {
+    "food": "donut",
+    "water": "pinkdrink",
+    "shelter": "castle",
+    "treasure": "trigem"
+  },
+  "drawGathering": true
+}

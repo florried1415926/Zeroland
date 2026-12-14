@@ -293,9 +293,9 @@ export class WorldScene extends Phaser.Scene {
     icon.on("pointerdown", () => {
       if (this.inputOn) this.opts.controller.requestOpen(loc.id);
     });
-    // Radian label, placed outward from the map centre so it never covers the icon.
+    // The label: in the world's chosen direction, or else away from the gathering place, so it never covers the icon.
     const { playground } = this.opts.map;
-    const ang = Math.atan2(loc.y - playground.y, loc.x - playground.x);
+    const ang = loc.labelAngle !== undefined ? (loc.labelAngle * Math.PI) / 180 : Math.atan2(loc.y - playground.y, loc.x - playground.x);
     const lx = loc.x + Math.cos(ang) * 100;
     const ly = loc.y + Math.sin(ang) * 100;
     const pill = this.add.graphics();

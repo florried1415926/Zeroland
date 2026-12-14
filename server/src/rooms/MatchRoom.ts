@@ -771,6 +771,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       kind: question.kind,
       text: question.text,
       code: question.code,
+      figure: question.figure,
       choices,
       reward: this.rewardText(location, done),
       isRetry: !!pendingId,

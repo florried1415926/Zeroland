@@ -305,3 +305,5 @@
 .we-type small { color: #5f6368; font-size: 12px; }
 .we-bad { color: #c5221f !important; font-weight: 700; }
 .we-problems { margin: 0; padding-left: 18px; color: #8a5a00; font-size: 14px; }
+
+.rv-figure { display: block; width: min(300px, 100%); height: auto; margin: 6px 0 10px; background: #fffafc; border-radius: 10px; border: 1px solid #f3d6e4; }

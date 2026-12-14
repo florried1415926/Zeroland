@@ -5,6 +5,7 @@ import { typeIcon, typeName, typeWord, type MapData } from "../../../shared/mapT
 import type { CancelledMsg, CheckpointMsg, DeniedMsg, InvalidMsg, PositionMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol";
 import unitCircleMap from "../../../shared/maps/unit-circle.json";
 import oopsLoopsMap from "../../../shared/maps/oops-loops.json";
+import rightAngleMap from "../../../shared/maps/right-angle.json";
 import { SERVER_URL } from "../net";
 import { WorldScene, type OtherPlayer } from "./WorldScene";
 import QuestionModal from "./QuestionModal";
@@ -22,6 +23,7 @@ const LEFT_BEHIND_CODE = 4101;
 const maps = new Map<string, MapData>([
   ["unit-circle", unitCircleMap as MapData],
   ["oops-loops", oopsLoopsMap as MapData],
+  ["right-angle", rightAngleMap as MapData],
 ]);
 const DEFAULT_MAP = unitCircleMap as MapData;
 const mapOf = (id: string) => maps.get(id) ?? null;
@@ -48,7 +50,7 @@ interface WorldChoice {
   accent?: string;
 }
 const builtIn = (m: MapData): WorldChoice => ({ id: m.id, name: m.name, background: m.background, description: m.description, accent: m.accent });
-const BUILT_IN: WorldChoice[] = [builtIn(unitCircleMap as MapData), builtIn(oopsLoopsMap as MapData)];
+const BUILT_IN: WorldChoice[] = [builtIn(unitCircleMap as MapData), builtIn(oopsLoopsMap as MapData), builtIn(rightAngleMap as MapData)];
 
 /** The start screen's backdrop: the picked world's own picture, fading in when the pick changes. */
 function WorldBackdrop({ background, dim }: { background?: string; dim?: boolean }) {
@@ -731,7 +733,7 @@ export default function GameApp() {
         {picked && (
           <div className="start-world-tag" aria-hidden="true">
             <small>The world you picked</small>
-            <b>{picked.name}</b>
+            <b className={picked.name.length > 24 ? "start-world-long" : undefined}>{picked.name}</b>
             {about && <p>{about}</p>}
           </div>
         )}
