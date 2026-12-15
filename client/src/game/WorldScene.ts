@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { typeIcon, typeName, type MapData, type MapLocation, type ResourceType } from "../../../shared/mapTypes";
+import { playWave } from "./sounds";
 import { INTERACT_RADIUS, PLAYER_RADIUS, nearestLocation, stepMovement } from "../../../shared/movement";
 
 // The map, the player and movement. The server owns positions and scores: this scene
@@ -46,6 +47,8 @@ interface PickupSprite {
   lockBg: Phaser.GameObjects.Graphics;
   holderName: string;
   gone: boolean;
+  /** Second wave: can't be picked up until its parachute lands (scene time, ms) */
+  landsAt: number;
 }
 
 export interface SceneController {
@@ -98,6 +101,9 @@ export class WorldScene extends Phaser.Scene {
   private pickupSprites = new Map<string, PickupSprite>();
   private nearPickup: PickupView | null = null;
   private nearPickupKey = "";
+  /** False until the first resources are drawn: those (and any after a reconnect) are already on the ground */
+  private pickupsDrawn = false;
+  private waveSounded = false;
 
   constructor(opts: WorldSceneOptions) {
     super("world");
@@ -110,6 +116,7 @@ export class WorldScene extends Phaser.Scene {
     if (map.background.endsWith(".svg")) this.load.svg("background", map.background, { width: map.width, height: map.height });
     else if (map.background) this.load.image("background", map.background);
     for (const t of RESOURCE_TYPES) this.load.svg(`icon-${t}`, `/icons/${typeIcon(map, t)}.svg`, { width: 96, height: 96 });
+    this.load.svg("parachute", "/icons/parachute.svg", { width: 120, height: 100 });
   }
 
   create() {
@@ -340,6 +347,9 @@ export class WorldScene extends Phaser.Scene {
   private updatePickups() {
     const list = this.opts.controller.pickups();
     const seen = new Set<string>();
+    const view = this.cameras.main.worldView;
+    const landings: number[] = [];
+    let waveArrived = false;
     let best: PickupView | null = null;
     let bestD = INTERACT_RADIUS;
     for (const pk of list) {
@@ -347,8 +357,15 @@ export class WorldScene extends Phaser.Scene {
       let sp = this.pickupSprites.get(pk.id);
       if (!sp) {
         if (pk.taken) continue; // already gone before this page drew it
-        sp = this.makePickup(pk);
+        const secondWave = this.pickupsDrawn && pk.id.startsWith("b");
+        sp = this.makePickup(pk, !secondWave);
         this.pickupSprites.set(pk.id, sp);
+        if (secondWave) {
+          waveArrived = true;
+          // Only the ones landing on this player's screen float down; the rest are simply there when they walk over.
+          const onScreen = pk.x > view.x - 40 && pk.x < view.right + 40 && pk.y > view.y - 40 && pk.y < view.bottom + 60;
+          if (onScreen) landings.push(this.parachute(sp, pk, landings.length * 170, pk.y - (view.y - 90)));
+        }
       }
       if (pk.taken) {
         if (!sp.gone) {
@@ -372,10 +389,15 @@ export class WorldScene extends Phaser.Scene {
       sp.lock.setVisible(held);
       sp.box.setAlpha(pk.tried ? 0.4 : held ? 0.75 : 1);
       const d = Math.hypot(this.pos.x - pk.x, this.pos.y - pk.y);
-      if (d <= bestD) {
+      if (d <= bestD && this.time.now >= sp.landsAt) {
         best = pk;
         bestD = d;
       }
+    }
+    this.pickupsDrawn ||= list.length > 0;
+    if (waveArrived && !this.waveSounded) {
+      this.waveSounded = true;
+      playWave(landings.length ? Math.min(...landings) / 1000 : 2, landings.map((ms) => ms / 1000));
     }
     for (const [id, sp] of this.pickupSprites) {
       if (!seen.has(id)) {
@@ -391,7 +413,7 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  private makePickup(pk: PickupView): PickupSprite {
+  private makePickup(pk: PickupView, bounceIn = true): PickupSprite {
     const shadow = this.add.ellipse(0, 34, 70, 18, 0x000000, 0.22);
     const glow = this.add.circle(0, 0, 46, pk.type === "treasure" ? 0xfff3b0 : 0xffffff, 0.75).setStrokeStyle(3, pk.type === "treasure" ? 0xd4a017 : 0xffffff, 0.9);
     const icon = this.add.image(0, -2, `icon-${pk.type}`).setScale(0.62);
@@ -419,10 +441,51 @@ export class WorldScene extends Phaser.Scene {
     box.on("pointerdown", () => {
       if (this.inputOn && this.opts.controller.phase() === "playing") this.opts.controller.requestOpen(pk.id);
     });
-    // Dropped in: a little bounce (the second wave falls in while everyone watches)
-    box.setScale(0);
-    this.tweens.add({ targets: box, scale: 1, duration: 450, ease: "Back.easeOut", delay: Math.random() * 300 });
-    return { box, lock, lockText, lockBg, holderName: "", gone: false };
+    // The first wave: a little bounce as the match starts
+    if (bounceIn) {
+      box.setScale(0);
+      this.tweens.add({ targets: box, scale: 1, duration: 450, ease: "Back.easeOut", delay: Math.random() * 300 });
+    }
+    return { box, lock, lockText, lockBg, holderName: "", gone: false, landsAt: 0 };
+  }
+
+  /** Second wave: the resource floats down from above the screen under a parachute, swaying, and the parachute
+   *  drifts away when it lands (approved on the preview board). Returns when it lands, in ms from now. */
+  private parachute(sp: PickupSprite, pk: PickupView, delay: number, fall: number): number {
+    const d = 1500 + fall * 0.9;
+    const box = sp.box;
+    const chute = this.add.image(pk.x, pk.y, "parachute").setDepth(6).setOrigin(0.5, 1).setVisible(false);
+    const shadow = this.add.ellipse(pk.x, pk.y + 34, 70, 18, 0x000000, 0.25).setDepth(4).setScale(0.2).setAlpha(0);
+    box.setVisible(false);
+    sp.landsAt = this.time.now + delay + d;
+    const place = (f: number) => {
+      const sway = Math.sin(f * Math.PI * 2.5);
+      const x = pk.x + sway * 22;
+      const y = pk.y - fall * (1 - f);
+      box.setPosition(x, y).setRotation(sway * -0.17);
+      chute.setPosition(x, y - 40).setRotation(sway * -0.17);
+      shadow.setScale(0.2 + 0.8 * f).setAlpha(f);
+    };
+    place(0);
+    this.tweens.addCounter({
+      from: 0,
+      to: 1,
+      delay,
+      duration: d,
+      onStart: () => {
+        box.setVisible(true);
+        chute.setVisible(true);
+      },
+      onUpdate: (tw) => place(tw.getValue() ?? 0),
+      onComplete: () => {
+        if (!box.active) return;
+        box.setPosition(pk.x, pk.y).setRotation(0);
+        this.tweens.add({ targets: box, scaleX: 1.12, scaleY: 0.88, duration: 120, yoyo: true });
+        this.tweens.add({ targets: chute, x: chute.x + 40, y: chute.y - 120, angle: 25, alpha: 0, duration: 900, ease: "Quad.easeOut", onComplete: () => chute.destroy() });
+        this.tweens.add({ targets: shadow, alpha: 0, delay: 300, duration: 500, onComplete: () => shadow.destroy() });
+      },
+    });
+    return delay + d;
   }
 
   private showPickupBanner(pk: PickupView | null) {

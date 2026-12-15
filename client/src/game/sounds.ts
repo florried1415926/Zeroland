@@ -93,8 +93,9 @@ function tone(c: AudioContext, { t, f, f2, dur, type = "sine", vol = 0.3, a = 0.
   o.stop(t + dur + 0.05);
 }
 
-interface Hiss { t: number; dur: number; vol?: number; type?: BiquadFilterType; f?: number; f2?: number; q?: number; a?: number; send?: number }
-function hiss(c: AudioContext, { t, dur, vol = 0.3, type = "bandpass", f = 1000, f2, q = 1, a = 0.002, send = 0 }: Hiss) {
+/** wob: [rate Hz, depth Hz] sways the filter, like a breeze */
+interface Hiss { t: number; dur: number; vol?: number; type?: BiquadFilterType; f?: number; f2?: number; q?: number; a?: number; send?: number; wob?: [number, number] }
+function hiss(c: AudioContext, { t, dur, vol = 0.3, type = "bandpass", f = 1000, f2, q = 1, a = 0.002, send = 0, wob }: Hiss) {
   const s = c.createBufferSource();
   s.buffer = noiseBuf;
   s.loop = true;
@@ -103,6 +104,16 @@ function hiss(c: AudioContext, { t, dur, vol = 0.3, type = "bandpass", f = 1000,
   fl.Q.value = q;
   fl.frequency.setValueAtTime(f, t);
   if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  if (wob) {
+    const lfo = c.createOscillator();
+    const depth = c.createGain();
+    lfo.frequency.value = wob[0];
+    depth.gain.value = wob[1];
+    lfo.connect(depth);
+    depth.connect(fl.frequency);
+    lfo.start(t);
+    lfo.stop(t + dur + 0.05);
+  }
   const g = c.createGain();
   s.connect(fl);
   fl.connect(g);
@@ -196,6 +207,34 @@ const SOUNDS = {
   },
 };
 export type SoundName = keyof typeof SOUNDS;
+
+/** Treasure Rush, second wave ("Breeze and marimba", approved on the preview board): a soft breeze while the
+ *  parachutes sway down, then each landing on this player's screen plays the next note of a rising marimba
+ *  tune, with a little flourish after the last. Times are seconds from now. */
+const WAVE_NOTES = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568];
+export function playWave(firstLanding: number, landings: number[]) {
+  if (muted) return;
+  const c = setup();
+  if (!c || c.state !== "running") return;
+  try {
+    (window as unknown as { zeroSounds?: string[] }).zeroSounds?.push("wave"); // test hook
+    const t0 = c.currentTime + 0.03;
+    const sway = 1.3; // the parachutes sway about 1.3 times a second
+    hiss(c, { t: t0, dur: firstLanding + 0.15, vol: 0.16, type: "bandpass", f: 900, q: 1.2, a: 0.5, wob: [sway, 350] });
+    hiss(c, { t: t0, dur: firstLanding + 0.15, vol: 0.08, type: "lowpass", f: 400, a: 0.6 });
+    const times = [...landings].sort((a, b) => a - b).slice(0, WAVE_NOTES.length);
+    times.forEach((x, i) => {
+      const f = WAVE_NOTES[i];
+      marimba(c, t0 + x, f, 0.26);
+      tone(c, { t: t0 + x, f: f / 2, dur: 0.2, vol: 0.06 });
+    });
+    // The flourish: after the last landing (or after the breeze, if none landed on screen)
+    const end = t0 + (times.length ? times[times.length - 1] : firstLanding);
+    [1047, 1319, 2093].forEach((f, k) => tone(c, { t: end + 0.18 + k * 0.1, f, dur: 0.5, vol: 0.18, send: 0.3 }));
+  } catch {
+    /* a sound must never break the game */
+  }
+}
 
 export function playSound(name: SoundName) {
   if (muted) return;
