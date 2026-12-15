@@ -124,6 +124,7 @@
 .tp-row-open td { background: #eef4ff; }
 .tp-open { color: #2f6fd8; font-weight: 600; white-space: nowrap; text-align: right; }
 .tp-code { font-weight: 700; letter-spacing: 0.06em; }
+.tp-rush { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #fff3b0; color: #7a5a00; font-weight: 700; font-size: 0.85em; white-space: nowrap; }
 .tp-top { color: #3c4043; }
 .tp-total { font-weight: 800; }
 .tp-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }

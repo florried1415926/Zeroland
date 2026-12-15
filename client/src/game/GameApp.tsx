@@ -2,12 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Phaser from "phaser";
 import { Client, type Room } from "@colyseus/sdk";
 import { typeIcon, typeName, typeWord, type MapData } from "../../../shared/mapTypes";
-import type { CancelledMsg, CheckpointMsg, DeniedMsg, InvalidMsg, PositionMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol";
+import type { CancelledMsg, CheckpointMsg, DeniedMsg, InvalidMsg, PositionMsg, QuestionMsg, ResultMsg, WaveMsg } from "../../../shared/protocol";
 import unitCircleMap from "../../../shared/maps/unit-circle.json";
 import oopsLoopsMap from "../../../shared/maps/oops-loops.json";
 import rightAngleMap from "../../../shared/maps/right-angle.json";
 import { SERVER_URL } from "../net";
-import { WorldScene, type OtherPlayer } from "./WorldScene";
+import { WorldScene, type OtherPlayer, type PickupView } from "./WorldScene";
 import QuestionModal from "./QuestionModal";
 import { correctSound, isMuted, onMuteChange, playSound, setMuted, unlockSounds } from "./sounds";
 import { cheerFor, factFor, joinNames } from "./cheer";
@@ -173,6 +173,10 @@ interface View {
   results: FinalRow[];
   players: LobbyPlayer[];
   round: number;
+  /** "classic" or "rush" (Treasure Rush) */
+  mode: string;
+  /** Treasure Rush: when the second wave drops, as ms left on the clock; -1 once it has */
+  waveLeftMs: number;
   me: { living: number; treasure: number; supplies: number; hasShelter: boolean; treasureLocked: boolean; inLobby: boolean } | null;
 }
 
@@ -223,6 +227,8 @@ function readView(room: Room): View {
     supplyPenalty: s.supplyPenalty ?? 0,
     shelterPenalty: s.shelterPenalty ?? 0,
     teleportLeftMs: s.teleportLeftMs ?? 0,
+    mode: s.mode === "rush" ? "rush" : "classic",
+    waveLeftMs: s.waveLeftMs ?? -1,
     ceremonyStage: s.ceremonyStage ?? "",
     results: s.results
       ? [...s.results].map((r: any) => ({
@@ -249,6 +255,10 @@ export default function GameApp() {
     }
   });
   const [themeId, setThemeId] = useState("unit-circle");
+  /** The rules for a new room: classic, or Treasure Rush */
+  const [mode, setMode] = useState<"classic" | "rush">("classic");
+  /** Treasure Rush: resources this player has given up on this match (no second try) */
+  const triedRef = useRef(new Set<string>());
   /** Worlds a new room can use: built-in ones, plus the class code's teacher's worlds */
   const [worlds, setWorlds] = useState<WorldChoice[]>(BUILT_IN);
   const [classFound, setClassFound] = useState<string | null | undefined>(undefined);
@@ -281,6 +291,8 @@ export default function GameApp() {
   /** The match the current map belongs to */
   const gameRoundRef = useRef(0);
   const questionOpen = useRef(false);
+  /** Treasure Rush: the resource whose question is open */
+  const openPickup = useRef<string | null>(null);
   const questionType = useRef<QuestionMsg["type"] | null>(null);
   const ceremonyStage = useRef("");
 
@@ -319,7 +331,10 @@ export default function GameApp() {
     try {
       const client = new Client(SERVER_URL);
       // ?fast (for automated tests) asks for a short match; the server ignores it outside test mode.
-      const fast = new URLSearchParams(window.location.search).has("fast")
+      const params = new URLSearchParams(window.location.search);
+      const fast = params.has("fast2")
+        ? { testSettings: { matchSeconds: 120, checkpointSeconds: [100, 105, 110], shelterCheckSeconds: 110, warningSeconds: 112, teleportSeconds: 116, ceremonyGatherSeconds: 3, ceremonyRevealSeconds: 4 } }
+        : params.has("fast")
         ? {
             testSettings: {
               matchSeconds: 40, checkpointSeconds: [8, 16, 24], shelterCheckSeconds: 24,
@@ -329,7 +344,7 @@ export default function GameApp() {
         : {};
       room =
         how === "create"
-          ? await client.create("match", { name: trimmed, themeId, classCode: classCode.trim(), ...fast })
+          ? await client.create("match", { name: trimmed, themeId, mode, classCode: classCode.trim(), ...fast })
           : await client.joinById(roomCode, { name: trimmed });
       roomRef.current = room;
       if (how === "create") {
@@ -391,6 +406,7 @@ export default function GameApp() {
     });
     room.onMessage("question", (q: QuestionMsg) => {
       questionOpen.current = true;
+      openPickup.current = q.holdSeconds ? q.locationId : null;
       questionType.current = q.type;
       setQuestion(q);
       setResult(null);
@@ -399,6 +415,8 @@ export default function GameApp() {
       sceneRef.current?.setInputEnabled(false);
     });
     room.onMessage("result", (r: ResultMsg) => {
+      if (!r.correct && openPickup.current) triedRef.current.add(openPickup.current);
+      openPickup.current = null;
       if (r.correct && questionType.current) playSound(correctSound(questionType.current));
       else if (!r.correct) playSound("wrong");
       setResult(r);
@@ -420,11 +438,15 @@ export default function GameApp() {
       rememberReview({ token: m.token, name: me?.name ?? "", themeName: st?.themeName ?? "", code: st?.code ?? "", savedAt: Date.now() });
     });
     room.onMessage("cancelled", (m: CancelledMsg) => {
+      if ((room.state as any).mode === "rush" && openPickup.current) triedRef.current.add(openPickup.current);
+      openPickup.current = null;
       questionOpen.current = false;
+      sceneRef.current?.setInputEnabled(true);
       setQuestion(null);
       setResult(null);
       showToast(m.message);
     });
+    room.onMessage("wave", (m: WaveMsg) => showToast(`Second wave! ${m.count} new resources just dropped on the map.`));
     room.onMessage("checkpoint", (c: CheckpointMsg) => {
       playSound("checkpoint");
       setCheckpoint(c);
@@ -514,6 +536,8 @@ export default function GameApp() {
     const me = (room.state as any)?.players?.get?.(room.sessionId);
     if (!me) return;
     gameRoundRef.current = (room.state as any).round ?? 0;
+    triedRef.current = new Set();
+    openPickup.current = null;
     const map = mapOf((room.state as any).themeId);
     if (!map) {
       // A teacher's world: fetch its map first, then come back here.
@@ -530,6 +554,15 @@ export default function GameApp() {
         requestOpen: (locationId) => room.send("open", { locationId }),
         progressAt: (locationId) => (room.state as any).players.get(room.sessionId)?.progress?.get(locationId) ?? 0,
         treasureLocked: () => !!(room.state as any).players.get(room.sessionId)?.treasureLocked,
+        mode: () => ((room.state as any).mode === "rush" ? "rush" : "classic"),
+        pickups: () => {
+          const out: PickupView[] = [];
+          (room.state as any).pickups?.forEach((p: any, id: string) =>
+            out.push({ id, type: p.type, level: p.level, x: p.x, y: p.y, holder: p.holder, holderName: p.holderName, taken: p.taken, tried: triedRef.current.has(id) }),
+          );
+          return out;
+        },
+        mySessionId: () => room.sessionId,
         phase: () => (room.state as any).phase,
         myServerPos: () => {
           const p = (room.state as any).players.get(room.sessionId);
@@ -621,6 +654,8 @@ export default function GameApp() {
   }
 
   function closeQuestion() {
+    if (openPickup.current) triedRef.current.add(openPickup.current); // Treasure Rush: closing gives it up
+    openPickup.current = null;
     questionOpen.current = false;
     roomRef.current?.send("close");
     setQuestion(null);
@@ -684,6 +719,29 @@ export default function GameApp() {
                 );
               })()}
             </select>
+            <div className="start-label">Rules</div>
+            <div className="mode-picker" role="radiogroup" aria-label="Rules">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === "classic"}
+                className={`mode-option ${mode === "classic" ? "mode-option-on" : ""}`}
+                onClick={() => setMode("classic")}
+              >
+                <strong>Classic</strong>
+                <span>12 stations, 3 questions each</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={mode === "rush"}
+                className={`mode-option ${mode === "rush" ? "mode-option-on" : ""}`}
+                onClick={() => setMode("rush")}
+              >
+                <strong>Treasure Rush</strong>
+                <span>Scattered resources, first come first served</span>
+              </button>
+            </div>
             <label className="class-code-label" htmlFor="class-code">
               Class code <span>(optional, from your teacher)</span>
             </label>
@@ -761,6 +819,11 @@ export default function GameApp() {
         <WorldBackdrop background={mapFor(view).background || undefined} dim />
         <div className="start-card lobby-card">
           <div className="lobby-world">{view.themeName}</div>
+          {view.mode === "rush" && (
+            <div className="lobby-mode" title="Resources are scattered around the map. Each one has one question: the first to answer it right takes it.">
+              Treasure Rush
+            </div>
+          )}
           {view.className ? (
             <div className="lobby-class">Class: {view.className}</div>
           ) : (
@@ -869,6 +932,9 @@ export default function GameApp() {
             </span>
           </div>
           <NextCheckpoint view={view} />
+          {view.mode === "rush" && view.waveLeftMs >= 0 && view.phase === "playing" && (
+            <div className="hud-wave">Second wave of resources at {clock(view.waveLeftMs)}</div>
+          )}
           {me.treasureLocked && (
             <div className="locked-note">
               🔒 {words(mapFor(view)).Treasure} locked: answer a {words(mapFor(view)).food}, {words(mapFor(view)).water} or {words(mapFor(view)).shelter} question
@@ -884,7 +950,7 @@ export default function GameApp() {
         <kbd>→</kbd> or <kbd>W</kbd>
         <kbd>A</kbd>
         <kbd>S</kbd>
-        <kbd>D</kbd> · Open a location with <kbd>E</kbd>
+        <kbd>D</kbd> · {view.mode === "rush" ? "Pick up a resource" : "Open a location"} with <kbd>E</kbd>
       </div>
 
       {toast && <div className="toast">{toast}</div>}

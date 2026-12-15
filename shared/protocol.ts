@@ -25,6 +25,8 @@ export interface QuestionMsg {
   choices?: string[];
   reward: string; // e.g. "+4 living, +1 supply"
   isRetry: boolean; // true when this is a backup after a wrong answer
+  /** Treasure Rush: how long this player may hold the resource before it drops back for others */
+  holdSeconds?: number;
 }
 
 /** server → page: what came of an answer. */
@@ -35,7 +37,12 @@ export interface ResultMsg {
   explanation?: string; // when wrong
   locationDone: boolean; // all three questions at this location are answered
   nextLevel?: LevelName; // the next question waiting at this location
+  /** Treasure Rush: what happened to the resource, e.g. "It's back on the ground for the others." */
+  note?: string;
 }
+
+/** server → everyone (Treasure Rush): the second wave of resources has dropped. */
+export interface WaveMsg { count: number }
 
 /** server → page: an answer that couldn't be read (stays open, doesn't count). */
 export interface InvalidMsg { message: string }

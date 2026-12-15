@@ -81,6 +81,8 @@ export interface MatchRecord {
   className?: string;
   /** The world's names for the location types, when it renames them (e.g. treasure → Gold) */
   typeNames?: Record<string, string>;
+  /** "rush" = Treasure Rush; missing = the classic rules */
+  mode?: "classic" | "rush";
 }
 
 export interface Teacher {

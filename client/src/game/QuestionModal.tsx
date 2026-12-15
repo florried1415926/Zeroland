@@ -29,10 +29,25 @@ export interface QuestionModalProps {
   icon: string;
 }
 
+/** Treasure Rush: seconds left to answer before the resource drops back for the others. */
+function useHoldLeft(q: QuestionMsg, answered: boolean) {
+  const [left, setLeft] = useState(q.holdSeconds ?? 0);
+  useEffect(() => {
+    if (!q.holdSeconds) return;
+    const until = Date.now() + q.holdSeconds * 1000;
+    setLeft(q.holdSeconds);
+    const timer = window.setInterval(() => setLeft(Math.max(0, Math.ceil((until - Date.now()) / 1000))), 250);
+    return () => window.clearInterval(timer);
+  }, [q]);
+  return q.holdSeconds && !answered ? left : null;
+}
+
 export default function QuestionModal(props: QuestionModalProps) {
   const { question: q, result } = props;
   const [text, setText] = useState("");
   const [picked, setPicked] = useState<number | null>(null);
+  const rush = !!q.holdSeconds;
+  const holdLeft = useHoldLeft(q, !!result);
 
   // A new question starts with an empty answer.
   useEffect(() => {
@@ -68,15 +83,23 @@ export default function QuestionModal(props: QuestionModalProps) {
         <div className="modal-head">
           <img src={`/icons/${props.icon}.svg`} alt="" width={44} height={44} />
           <div>
-            <div className="modal-where">
-              {props.typeLabel} at {q.locationLabel}
-            </div>
+            <div className="modal-where">{rush ? props.typeLabel : `${props.typeLabel} at ${q.locationLabel}`}</div>
             <div className="modal-level">
               <span className={`level-chip level-${q.level}`}>{LEVEL_NAMES[q.level]}</span>
               <span className="modal-reward">{q.reward}</span>
             </div>
           </div>
-          <button className="modal-x" onClick={props.onClose} aria-label="Back to the map">
+          {holdLeft !== null && (
+            <div className={`hold-timer ${holdLeft <= 20 ? "hold-timer-low" : ""}`} title="Time left before it drops back for the others">
+              {Math.floor(holdLeft / 60)}:{String(holdLeft % 60).padStart(2, "0")}
+            </div>
+          )}
+          <button
+            className="modal-x"
+            onClick={props.onClose}
+            aria-label={rush && !result ? "Give it up and go back to the map" : "Back to the map"}
+            title={rush && !result ? "Give it up (you can't come back to it)" : undefined}
+          >
             ✕
           </button>
         </div>
@@ -84,6 +107,7 @@ export default function QuestionModal(props: QuestionModalProps) {
         {!result && (
           <>
             {q.isRetry && <div className="retry-note">Here's a different question at the same level.</div>}
+            {rush && <div className="rush-note">One try only. Closing this question gives it up, and it goes back to the others.</div>}
             <div className="question-text">{q.text}</div>
             {q.code && <pre className="question-code">{q.code}</pre>}
             {q.figure && <img className="question-figure" src={figureSrc(q.figure)} alt="A drawing for this question" />}
@@ -148,6 +172,7 @@ export default function QuestionModal(props: QuestionModalProps) {
             <div className="result-title">Correct!</div>
             <div className="result-reward">{result.reward}</div>
             {result.locationDone && <div className="result-note">You've answered all three questions here.</div>}
+            {result.note && <div className="result-note">{result.note}</div>}
           </div>
         )}
         {result && !result.correct && (
@@ -158,6 +183,7 @@ export default function QuestionModal(props: QuestionModalProps) {
               Correct answer: <strong>{result.correctAnswer}</strong>
             </div>
             <div className="result-explain">{result.explanation}</div>
+            {result.note && <div className="result-note">{result.note}</div>}
           </div>
         )}
         {result && (

@@ -282,6 +282,7 @@ function Home({ onOpen }: { onOpen(id: string): void }) {
               <th>When</th>
               <th>Class</th>
               <th>Room</th>
+              <th>Rules</th>
               <th className="num">Players</th>
               <th>Top 3</th>
               <th />
@@ -293,6 +294,7 @@ function Home({ onOpen }: { onOpen(id: string): void }) {
                 <td>{when(m.endedAt)}</td>
                 <td>{classLabel(m) || <span className="tp-muted">Earlier match</span>}</td>
                 <td className="tp-code">{m.code}</td>
+                <td>{m.mode === "rush" ? <span className="tp-rush">Treasure Rush</span> : "Classic"}</td>
                 <td className="num">{m.playerCount}</td>
                 <td className="tp-top">{m.top.map((t) => `${t.rank}. ${t.name} (${t.total})`).join("  ·  ")}</td>
                 <td className="tp-open">Open ›</td>
@@ -523,7 +525,7 @@ function MatchDetail(props: { id: string; onBack(): void }) {
             {match.className ? `${match.className} · ` : ""}Room {match.code}
           </h1>
           <p className="tp-sub">
-            {match.themeName} · {when(match.startedAt)}–{clock(match.endedAt)} · {match.playerCount} players · kept until {day(match.expiresAt)}
+            {match.themeName} · {match.mode === "rush" ? "Treasure Rush · " : ""}{when(match.startedAt)}–{clock(match.endedAt)} · {match.playerCount} players · kept until {day(match.expiresAt)}
           </p>
         </div>
         <div className="tp-actions">

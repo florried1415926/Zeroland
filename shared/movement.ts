@@ -118,3 +118,29 @@ export function nearestLocation(p: Point, map: MapData): MapLocation | null {
   }
   return best;
 }
+
+/** Spots a player can walk to from the gathering place, on a grid of `step` pixels (for scattering things fairly). */
+export function reachableFrom(map: MapData, step = 20): (p: Point) => boolean {
+  const cols = Math.ceil(map.width / step);
+  const rows = Math.ceil(map.height / step);
+  const seen = new Uint8Array(cols * rows);
+  const start = [Math.round(map.playground.x / step), Math.round(map.playground.y / step)];
+  const queue = [start];
+  seen[start[1] * cols + start[0]] = 1;
+  while (queue.length) {
+    const [cx, cy] = queue.pop()!;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = cx + dx;
+      const ny = cy + dy;
+      if (nx < 0 || ny < 0 || nx >= cols || ny >= rows || seen[ny * cols + nx]) continue;
+      if (isBlocked({ x: nx * step, y: ny * step }, map)) continue;
+      seen[ny * cols + nx] = 1;
+      queue.push([nx, ny]);
+    }
+  }
+  return (p) => {
+    const x = Math.round(p.x / step);
+    const y = Math.round(p.y / step);
+    return x >= 0 && y >= 0 && x < cols && y < rows && seen[y * cols + x] === 1;
+  };
+}

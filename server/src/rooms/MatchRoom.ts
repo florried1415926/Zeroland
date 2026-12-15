@@ -1,8 +1,9 @@
 import { Room, matchMaker, type Client, type Deferred } from "colyseus";
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import type { MapLocation } from "../../../shared/mapTypes.js";
-import { INTERACT_RADIUS, PLAYER_SPEED, randomSpawn, resolveCollisions } from "../../../shared/movement.js";
-import type { AnswerMsg, CancelledMsg, CheckpointMsg, MoveMsg, OpenMsg, QuestionMsg, ResultMsg } from "../../../shared/protocol.js";
+import { INTERACT_RADIUS, PLAYER_SPEED, randomSpawn, reachableFrom, resolveCollisions } from "../../../shared/movement.js";
+import type { AnswerMsg, CancelledMsg, CheckpointMsg, MoveMsg, OpenMsg, QuestionMsg, ResultMsg, WaveMsg } from "../../../shared/protocol.js";
+import type { ResourceType } from "../../../shared/mapTypes.js";
 import { checkMathAnswer, normalizeText } from "../answers.js";
 import { getTheme } from "../worlds.js";
 import { checkQuestions, effectiveQuestions } from "../teacherContent.js";
@@ -36,6 +37,21 @@ export const MatchPlayer = schema({
   inLobby: t.boolean(),
 }, "MatchPlayer");
 export type MatchPlayer = SchemaType<typeof MatchPlayer>;
+
+/** Treasure Rush: one resource on the ground. Its question stays on the server. */
+export const Pickup = schema({
+  type: t.string(),
+  /** 0 fundamental, 1 medium, 2 hard */
+  level: t.number(),
+  x: t.number(),
+  y: t.number(),
+  /** The session id of the player answering it right now ("" = free) */
+  holder: t.string(),
+  holderName: t.string(),
+  /** Collected: it fades away and can't be picked up again */
+  taken: t.boolean(),
+}, "Pickup");
+export type Pickup = SchemaType<typeof Pickup>;
 
 /** One line of the final leaderboard. */
 export const FinalResult = schema({
@@ -81,12 +97,21 @@ export const MatchState = schema({
   players: t.map(MatchPlayer),
   /** Counts up each time a match starts, so pages know to start a fresh map */
   round: t.number(),
+  /** "classic" (12 locations, 3 questions each) or "rush" (Treasure Rush: scattered resources, one question each, first come first served) */
+  mode: t.string(),
+  /** Treasure Rush: the resources on the ground, by id */
+  pickups: t.map(Pickup),
+  /** Treasure Rush: when the second wave drops, as ms left on the clock; -1 once it has dropped */
+  waveLeftMs: t.number(),
 }, "MatchState");
 export type MatchState = SchemaType<typeof MatchState>;
 
 /** What the server knows about a player that the page must not see. */
 interface PrivateInfo {
-  open: { question: Question; location: MapLocation; choices?: string[]; correctIndex?: number; msg: QuestionMsg } | null;
+  /** pickupId: Treasure Rush, the resource being answered */
+  open: { question: Question; location: MapLocation; choices?: string[]; correctIndex?: number; msg: QuestionMsg; pickupId?: string } | null;
+  /** Treasure Rush: resources this player has given up on (wrong answer, closed, or out of time): no second try */
+  tried: Set<string>;
   /** location id → the question waiting there after a wrong answer */
   pending: Map<string, string>;
   seen: Set<string>;
@@ -100,7 +125,7 @@ interface PrivateInfo {
 }
 
 const freshInfo = (): PrivateInfo => ({
-  open: null, pending: new Map(), seen: new Set(), lastMoveAt: Date.now(),
+  open: null, tried: new Set(), pending: new Map(), seen: new Set(), lastMoveAt: Date.now(),
   stats: { correct: 0, hardCorrect: 0, hungry: 0 },
   attempts: [],
 });
@@ -130,6 +155,12 @@ const REWARD_KIND = { food: "supply", water: "supply", shelter: "shelter", treas
 
 export const MAX_PLAYERS = 40;
 
+/** Treasure Rush: how long one player may hold a resource before it drops back for the others */
+export const RUSH_HOLD_SECONDS = 120;
+/** Treasure Rush: resources keep this far apart, and this far from the gathering place's edge */
+const RUSH_SPACING = 140;
+const RUSH_PLAYGROUND_GAP = 90;
+
 export class MatchRoom extends Room<{ state: MatchState }> {
   maxClients = MAX_PLAYERS;
   private theme!: Theme;
@@ -149,8 +180,16 @@ export class MatchRoom extends Room<{ state: MatchState }> {
   private shelterChecked = false;
   private stageQueue: string[] = [];
   private stageEndsAt = 0;
+  /** Treasure Rush: each resource's question, and when its holder opened it */
+  private rushQuestions = new Map<string, Question>();
+  private holdStart = new Map<string, number>();
+  private holdLimitMs = RUSH_HOLD_SECONDS * 1000;
+  private waveDropped = false;
+  /** Treasure Rush: players whose question was given up when their connection dropped (told when they're back) */
+  private droppedHold = new Set<string>();
+  private reachable: ((p: { x: number; y: number }) => boolean) | null = null;
 
-  async onCreate(options: { themeId?: string; classCode?: string; testMatchSeconds?: number; testSettings?: Partial<GameSettings> }) {
+  async onCreate(options: { themeId?: string; classCode?: string; mode?: string; testMatchSeconds?: number; testSettings?: Partial<GameSettings>; testHoldSeconds?: number }) {
     // An optional class code from the student creating the room: the results go to that class's teacher.
     const rawClass = String(options?.classCode ?? "").trim();
     if (rawClass) {
@@ -187,6 +226,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     // Automated tests may shorten the match; never honoured in normal use.
     if (testMode() && options?.testMatchSeconds) this.settings = { ...this.settings, matchSeconds: options.testMatchSeconds };
     if (testMode() && options?.testSettings) this.settings = { ...this.settings, ...options.testSettings };
+    if (testMode() && options?.testHoldSeconds) this.holdLimitMs = options.testHoldSeconds * 1000;
 
     this.roomId = await this.uniqueCode();
     this.setState(new MatchState());
@@ -202,12 +242,20 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.state.teleportLeftMs = (this.settings.matchSeconds - this.settings.teleportSeconds) * 1000;
     this.state.ceremonyStage = "";
     this.state.round = 0;
+    this.state.mode = options?.mode === "rush" ? "rush" : "classic";
     this.resetCheckpointClock();
 
     this.clock.setInterval(() => this.tick(), 250);
 
     this.onMessage("start", (client) => this.onStart(client));
     this.onMessage("move", (client, msg: MoveMsg) => this.onMove(client, msg));
+    // Tests only: put a player somewhere at once.
+    if (testMode()) {
+      this.onMessage("testTeleport", (client, msg: MoveMsg) => {
+        const pl = this.state.players.get(client.sessionId);
+        if (pl) { pl.x = msg.x; pl.y = msg.y; }
+      });
+    }
     this.onMessage("open", (client, msg: OpenMsg) => this.onOpen(client, msg));
     this.onMessage("answer", (client, msg: AnswerMsg) => this.onAnswer(client, msg));
     // Sent by the page after it reconnects: resend what it needs to carry on.
@@ -224,7 +272,10 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     });
     this.onMessage("close", (client) => {
       const p = this.priv.get(client.sessionId);
-      if (p) p.open = null;
+      if (!p) return;
+      // Treasure Rush: closing a question gives the resource up (no coming back to it); it's free for others at once.
+      if (p.open?.pickupId) this.giveUp(client.sessionId, "closed");
+      p.open = null;
     });
   }
 
@@ -273,6 +324,11 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const player = this.state.players.get(client.sessionId);
     if (!player) return; // removed on purpose (left behind at the start of the next match): nothing to hold
     if (player) player.connected = false;
+    // Treasure Rush: a resource held by someone whose connection dropped goes back on the ground.
+    if (this.priv.get(client.sessionId)?.open?.pickupId) {
+      this.giveUp(client.sessionId, "left");
+      this.droppedHold.add(client.sessionId);
+    }
     const seconds =
       this.state.phase === "lobby"
         ? LOBBY_RECONNECT_SECONDS
@@ -336,10 +392,16 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.sendReview(client);
     if (this.state.phase !== "lobby") client.send("position", { x: player.x, y: player.y });
     if (p.open && this.inPlay()) client.send("question", p.open.msg);
+    if (this.droppedHold.delete(client.sessionId)) {
+      const msg: CancelledMsg = { message: "Your connection dropped, so that one went back on the ground for the others." };
+      client.send("cancelled", msg);
+    }
   }
 
   /** The player left for good: chose to leave, or didn't come back in time. */
   onLeave(client: Client) {
+    if (this.priv.get(client.sessionId)?.open?.pickupId) this.giveUp(client.sessionId, "left");
+    this.droppedHold.delete(client.sessionId);
     this.state.players.delete(client.sessionId);
     this.priv.delete(client.sessionId);
     if (this.state.hostId === client.sessionId) {
@@ -405,6 +467,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     });
     const now = Date.now();
     for (const info of this.priv.values()) info.lastMoveAt = now;
+    if (this.state.mode === "rush") this.dropFirstWave();
     this.state.phase = "playing";
     this.state.round += 1;
     this.startedAt = Date.now();
@@ -419,6 +482,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.state.checkpointsLeftMs.clear();
     for (const s of this.settings.checkpointSeconds.slice(this.checkpointsDone)) this.state.checkpointsLeftMs.push(total - s * 1000);
     this.state.shelterCheckLeftMs = this.shelterChecked ? -1 : total - this.settings.shelterCheckSeconds * 1000;
+    this.state.waveLeftMs = this.state.mode === "rush" && !this.waveDropped ? Math.round(total / 2) : -1;
   }
 
   /** Runs every checkpoint whose time has come: supplies, then shelter. */
@@ -487,6 +551,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     this.state.remainingMs = left;
     const played = this.settings.matchSeconds * 1000 - left;
     this.runCheckpoints(played);
+    if (this.state.mode === "rush") this.rushTick(played);
     // The warning: head back to the gathering area; no new questions from now on.
     if (this.state.phase === "playing" && played >= this.settings.warningSeconds * 1000) this.state.phase = "return";
     if (played >= this.settings.teleportSeconds * 1000 || left === 0) this.finishMatch();
@@ -497,7 +562,8 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     for (const [id, p] of this.priv) {
       if (p.open) {
         // Still open when time ran out: listed as "not finished" in the student's review.
-        const { question, location, choices, msg: open } = p.open;
+        const { question, location, choices, msg: open, pickupId } = p.open;
+        if (pickupId) this.release(pickupId);
         p.attempts.push({
           n: p.attempts.length + 1, questionId: question.id, locationLabel: location.label, locationType: location.type,
           level: open.level as Level, kind: question.kind, text: question.text, code: question.code, choices,
@@ -643,6 +709,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       classCode: this.classCode,
       className: this.classNameText,
       typeNames: this.theme.map.names && Object.keys(this.theme.map.names).length ? { ...this.theme.map.names } : undefined,
+      mode: this.state.mode === "rush" ? ("rush" as const) : undefined,
     };
     const round = this.state.round;
     try {
@@ -693,6 +760,10 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     });
     this.checkpointsDone = 0;
     this.shelterChecked = false;
+    this.state.pickups.clear();
+    this.rushQuestions.clear();
+    this.holdStart.clear();
+    this.waveDropped = false;
     this.resetCheckpointClock();
     this.state.results.clear();
     this.state.ceremonyStage = "";
@@ -735,6 +806,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       return client.send("denied", { message: `No new questions now: head back to the ${this.theme.map.playground.name}!` });
     }
     if (this.state.phase !== "playing") return client.send("denied", { message: "The match is over." });
+    if (this.state.mode === "rush") return this.openPickup(client, player, p, String(msg?.locationId ?? ""));
     const location = this.theme.map.locations.find((l) => l.id === msg?.locationId);
     if (!location) return;
     if (Math.hypot(player.x - location.x, player.y - location.y) > INTERACT_RADIUS + 40) {
@@ -806,7 +878,10 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       correct = res.correct;
     }
 
-    const done = player.progress.get(location.id) ?? 0;
+    const pickupId = p.open.pickupId;
+    const pickup = pickupId ? this.state.pickups.get(pickupId) : undefined;
+    // Treasure Rush: each resource is one question at its own level; classic: the next of the location's three.
+    const done = pickup ? pickup.level : (player.progress.get(location.id) ?? 0);
     const given = question.kind === "choice" ? (p.open.choices?.[msg.choice!] ?? "") : String(msg?.text ?? "").trim().slice(0, 80);
     const shown = p.open.choices;
     p.open = null;
@@ -819,6 +894,25 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       explanation: question.explanation, atSeconds: this.secondsIn(),
     });
     let result: ResultMsg;
+    if (pickup && pickupId) {
+      if (correct) {
+        const reward = this.rewardText(location, done);
+        this.award(player, location, done);
+        p.stats.correct += 1;
+        if (LEVELS[done] === "hard") p.stats.hardCorrect += 1;
+        pickup.taken = true;
+        this.release(pickupId);
+        result = { correct: true, reward, locationDone: false, note: "It's yours! This one is gone from the map." };
+      } else {
+        this.release(pickupId);
+        p.tried.add(pickupId);
+        result = {
+          correct: false, correctAnswer: question.answer, explanation: question.explanation, locationDone: false,
+          note: "It's back on the ground for the others. Find another one!",
+        };
+      }
+      return client.send("result", result);
+    }
     if (correct) {
       const reward = this.rewardText(location, done);
       this.award(player, location, done);
@@ -847,6 +941,163 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     client.send("result", result);
   }
 
+  // ---------------- Treasure Rush ----------------
+
+  /** The world's 36 location questions, each one resource at a random reachable spot. */
+  private dropFirstWave() {
+    this.state.pickups.clear();
+    this.rushQuestions.clear();
+    this.holdStart.clear();
+    this.waveDropped = false;
+    this.reachable ??= reachableFrom(this.theme.map);
+    const typeAt = new Map(this.theme.map.locations.map((l) => [l.id, l.type] as const));
+    const items = this.theme.questions
+      .filter((q) => typeAt.has(q.slot))
+      .map((q) => ({ q, type: typeAt.get(q.slot)! }));
+    this.scatter(items, "a");
+    this.resetCheckpointClock();
+  }
+
+  /** Halfway: the backup questions drop as new resources (food, water and shelter taking turns; treasure stays treasure). */
+  private dropSecondWave() {
+    this.waveDropped = true;
+    const items: { q: Question; type: ResourceType }[] = [];
+    const living: ResourceType[] = ["food", "water", "shelter"];
+    for (const level of LEVELS) {
+      this.theme.questions
+        .filter((q) => q.slot === "backup-living" && q.level === level)
+        .forEach((q, i) => items.push({ q, type: living[i % 3] }));
+      this.theme.questions.filter((q) => q.slot === "backup-treasure" && q.level === level).forEach((q) => items.push({ q, type: "treasure" }));
+    }
+    this.scatter(items, "b");
+    this.resetCheckpointClock();
+    const msg: WaveMsg = { count: items.length };
+    this.broadcast("wave", msg);
+  }
+
+  /** Puts resources on open, reachable ground: apart from each other, away from the gathering place and from players. */
+  private scatter(items: { q: Question; type: ResourceType }[], prefix: string) {
+    const map = this.theme.map;
+    const taken: { x: number; y: number }[] = [];
+    this.state.pickups.forEach((pk: Pickup) => { if (!pk.taken) taken.push({ x: pk.x, y: pk.y }); });
+    const people: { x: number; y: number }[] = [];
+    this.state.players.forEach((pl: MatchPlayer) => people.push({ x: pl.x, y: pl.y }));
+    shuffle(items).forEach(({ q, type }, i) => {
+      let spot = randomSpawn(map);
+      for (let tries = 0, gap = RUSH_SPACING; tries < 400; tries++) {
+        if (tries % 100 === 99) gap *= 0.75; // a crowded map: allow them a little closer
+        const ok =
+          this.reachable!(spot) &&
+          Math.hypot(spot.x - map.playground.x, spot.y - map.playground.y) > map.playground.r + RUSH_PLAYGROUND_GAP &&
+          taken.every((o) => Math.hypot(o.x - spot.x, o.y - spot.y) >= gap) &&
+          people.every((o) => Math.hypot(o.x - spot.x, o.y - spot.y) >= 160);
+        if (ok) break;
+        spot = randomSpawn(map);
+      }
+      taken.push(spot);
+      const id = `${prefix}${i + 1}`;
+      const pk = new Pickup();
+      pk.type = type;
+      pk.level = Math.max(0, LEVELS.indexOf(q.level));
+      pk.x = Math.round(spot.x);
+      pk.y = Math.round(spot.y);
+      pk.holder = "";
+      pk.holderName = "";
+      pk.taken = false;
+      this.state.pickups.set(id, pk);
+      this.rushQuestions.set(id, q);
+    });
+  }
+
+  private rushTick(playedMs: number) {
+    if (!this.waveDropped && this.state.phase === "playing" && playedMs >= (this.settings.matchSeconds * 1000) / 2) this.dropSecondWave();
+    // Out of time on a resource: it drops back for the others, and this player can't try it again.
+    const now = Date.now();
+    for (const [id, since] of [...this.holdStart]) {
+      if (now - since < this.holdLimitMs) continue;
+      const holder = this.state.pickups.get(id)?.holder;
+      if (holder) {
+        this.giveUp(holder, "time");
+        const msg: CancelledMsg = { message: `Time's up for that one (${Math.round(this.holdLimitMs / 1000)} seconds). It's back on the ground for the others.` };
+        this.clients.getById(holder)?.send("cancelled", msg);
+      } else {
+        this.release(id);
+      }
+    }
+  }
+
+  private openPickup(client: Client, player: MatchPlayer, p: PrivateInfo, id: string) {
+    if (p.open) return;
+    const pk = this.state.pickups.get(id);
+    const question = this.rushQuestions.get(id);
+    if (!pk || !question || pk.taken) return client.send("denied", { message: "Someone already collected that one." });
+    if (Math.hypot(player.x - pk.x, player.y - pk.y) > INTERACT_RADIUS + 40) return client.send("denied", { message: "Walk closer to pick this one up." });
+    if (p.tried.has(id)) return client.send("denied", { message: "You've already tried this one. Find another!" });
+    if (pk.holder && pk.holder !== client.sessionId) return client.send("denied", { message: `${pk.holderName} is answering this one right now.` });
+    const map = this.theme.map;
+    if (pk.type === "treasure" && player.treasureLocked) {
+      return client.send("denied", {
+        message: `${typeName(map, "treasure")} is locked: your living points reached 0. Answer a ${typeWord(map, "food")}, ${typeWord(map, "water")} or ${typeWord(map, "shelter")} question to unlock it.`,
+      });
+    }
+    const type = pk.type as ResourceType;
+    const location: MapLocation = { id, type, label: typeName(map, type), x: pk.x, y: pk.y };
+    let choices: string[] | undefined;
+    let correctIndex: number | undefined;
+    if (question.kind === "choice" && question.choices) {
+      const order = shuffle(question.choices.map((_, i) => i));
+      choices = order.map((i) => question.choices![i]);
+      correctIndex = order.indexOf(0);
+    }
+    const out: QuestionMsg = {
+      locationId: id,
+      locationLabel: "",
+      type,
+      level: LEVELS[pk.level],
+      kind: question.kind,
+      text: question.text,
+      code: question.code,
+      figure: question.figure,
+      choices,
+      reward: this.rewardText(location, pk.level),
+      isRetry: false,
+      holdSeconds: Math.round(this.holdLimitMs / 1000),
+    };
+    pk.holder = client.sessionId;
+    pk.holderName = player.name;
+    this.holdStart.set(id, Date.now());
+    p.open = { question, location, choices, correctIndex, msg: out, pickupId: id };
+    p.seen.add(question.id);
+    client.send("question", out);
+  }
+
+  /** The resource is free again for anyone who hasn't tried it. */
+  private release(id: string) {
+    const pk = this.state.pickups.get(id);
+    if (pk) {
+      pk.holder = "";
+      pk.holderName = "";
+    }
+    this.holdStart.delete(id);
+  }
+
+  /** A player lets go of the resource they hold (closed it, ran out of time or left): no second try, and it's free for others. */
+  private giveUp(sessionId: string, why: "closed" | "time" | "left") {
+    const p = this.priv.get(sessionId);
+    const open = p?.open;
+    if (!p || !open?.pickupId) return;
+    this.release(open.pickupId);
+    p.tried.add(open.pickupId);
+    // In the student's review this shows as "not finished".
+    p.attempts.push({
+      n: p.attempts.length + 1, questionId: open.question.id, locationLabel: open.location.label, locationType: open.location.type,
+      level: open.msg.level as Level, kind: open.question.kind, text: open.question.text, code: open.question.code, choices: open.choices,
+      correct: null, reward: "", atSeconds: this.secondsIn(),
+    });
+    p.open = null;
+    void why;
+  }
+
   /** An unseen backup at the same level, for the right kind of location, never about this location's angle. */
   private pickBackup(location: MapLocation, level: string, p: PrivateInfo): Question | undefined {
     const pool = location.type === "treasure" ? "backup-treasure" : "backup-living";
@@ -867,7 +1118,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
       player.living += pts;
     }
     if (kind === "supply") player.supplies += this.settings.suppliesPerQuestion;
-    if (kind === "shelter" && levelIndex === 0) player.hasShelter = true;
+    if (kind === "shelter" && (levelIndex === 0 || this.state.mode === "rush")) player.hasShelter = true; // Treasure Rush: any shelter counts
     // Any food, water or shelter answer unlocks treasure again.
     if (kind !== "treasure") player.treasureLocked = false;
   }
@@ -878,7 +1129,7 @@ export class MatchRoom extends Room<{ state: MatchState }> {
     const parts: string[] = [];
     if (pts > 0) parts.push(`+${pts} ${kind === "treasure" ? typeWord(this.theme.map, "treasure") : "living"}`);
     if (kind === "supply") parts.push(`+${this.settings.suppliesPerQuestion} supply`);
-    if (kind === "shelter" && levelIndex === 0) parts.push(`${typeWord(this.theme.map, "shelter")} for the whole game`);
+    if (kind === "shelter" && (levelIndex === 0 || this.state.mode === "rush")) parts.push(`${typeWord(this.theme.map, "shelter")} for the whole game`);
     return parts.join(", ") || "no points";
   }
 }

@@ -52,6 +52,8 @@ export interface MatchSummary {
   className?: string;
   /** A teacher's world's own names for the location types */
   typeNames?: Record<string, string> | null;
+  /** "rush" = Treasure Rush; missing = the classic rules */
+  mode?: "classic" | "rush";
 }
 
 export const TYPE_ICON: Record<string, string> = { food: "🥯", water: "💧", shelter: "🏠", treasure: "🪙" };

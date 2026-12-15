@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { typeIcon, typeName, type MapData, type MapLocation, type ResourceType } from "../../../shared/mapTypes";
-import { PLAYER_RADIUS, nearestLocation, stepMovement } from "../../../shared/movement";
+import { INTERACT_RADIUS, PLAYER_RADIUS, nearestLocation, stepMovement } from "../../../shared/movement";
 
 // The map, the player and movement. The server owns positions and scores: this scene
 // moves the player smoothly, sends the position about 15 times a second, and asks the
@@ -21,7 +21,39 @@ export interface OtherPlayer {
   connected: boolean;
 }
 
+/** Treasure Rush: one resource on the ground, as the server last reported it. */
+export interface PickupView {
+  id: string;
+  type: ResourceType;
+  /** 0 fundamental, 1 medium, 2 hard */
+  level: number;
+  x: number;
+  y: number;
+  /** Session id of the player answering it ("" = free) */
+  holder: string;
+  holderName: string;
+  taken: boolean;
+  /** This player already gave it up (no second try) */
+  tried: boolean;
+}
+
+const LEVEL_WORDS = ["Fundamental", "Medium", "Hard"];
+
+interface PickupSprite {
+  box: Phaser.GameObjects.Container;
+  lock: Phaser.GameObjects.Container;
+  lockText: Phaser.GameObjects.Text;
+  lockBg: Phaser.GameObjects.Graphics;
+  holderName: string;
+  gone: boolean;
+}
+
 export interface SceneController {
+  /** "classic" or "rush" (Treasure Rush) */
+  mode(): string;
+  /** Treasure Rush: the resources on the ground */
+  pickups(): PickupView[];
+  mySessionId(): string;
   sendMove(x: number, y: number): void;
   /** Everyone else in the room, as the server last reported them. */
   otherPlayers(): OtherPlayer[];
@@ -62,6 +94,10 @@ export class WorldScene extends Phaser.Scene {
   private others = new Map<string, Phaser.GameObjects.Container>();
   private inCeremony = false;
   private returnArrow!: Phaser.GameObjects.Graphics;
+  private rush = false;
+  private pickupSprites = new Map<string, PickupSprite>();
+  private nearPickup: PickupView | null = null;
+  private nearPickupKey = "";
 
   constructor(opts: WorldSceneOptions) {
     super("world");
@@ -90,7 +126,9 @@ export class WorldScene extends Phaser.Scene {
     }
     if (map.drawGathering) this.drawGathering();
 
-    for (const loc of map.locations) this.drawLocation(loc);
+    this.rush = this.opts.controller.mode() === "rush";
+    // Treasure Rush has no stations: the resources lie scattered around the map instead.
+    if (!this.rush) for (const loc of map.locations) this.drawLocation(loc);
     this.makeNearBanner();
 
     this.returnArrow = this.add.graphics().setDepth(12).setVisible(false);
@@ -123,6 +161,7 @@ export class WorldScene extends Phaser.Scene {
           this.debugTarget = { x, y };
         },
         pos: () => ({ ...this.pos }),
+        pickups: () => this.opts.controller.pickups(),
         map: this.opts.map,
       };
     }
@@ -135,7 +174,10 @@ export class WorldScene extends Phaser.Scene {
       false,
     ) as WorldScene["keys"];
     this.keys.e.on("down", () => {
-      if (this.inputOn && this.nearLoc) this.opts.controller.requestOpen(this.nearLoc.id);
+      if (!this.inputOn) return;
+      if (this.rush) {
+        if (this.nearPickup) this.opts.controller.requestOpen(this.nearPickup.id);
+      } else if (this.nearLoc) this.opts.controller.requestOpen(this.nearLoc.id);
     });
     // Stop the page scrolling with the arrow keys while playing.
     window.addEventListener("keydown", this.blockArrowScroll);
@@ -178,6 +220,10 @@ export class WorldScene extends Phaser.Scene {
 
     this.syncOthers(deltaMs);
 
+    if (this.rush) {
+      this.updatePickups();
+      return;
+    }
     const near = nearestLocation(this.pos, this.opts.map);
     const nearId = near?.id ?? null;
     if (nearId !== this.nearId) {
@@ -210,6 +256,12 @@ export class WorldScene extends Phaser.Scene {
       this.returnArrow.setVisible(false);
       this.nearBanner.setVisible(false);
       this.nearLoc = null;
+      this.nearPickup = null;
+      // The resources left on the ground disappear for the ceremony.
+      for (const sp of this.pickupSprites.values()) {
+        sp.box.setVisible(false);
+        sp.lock.setVisible(false);
+      }
       const cam = this.cameras.main;
       cam.stopFollow();
       cam.centerOn(playground.x, playground.y - 20);
@@ -278,7 +330,133 @@ export class WorldScene extends Phaser.Scene {
 
   /** Redraws the banner, for example after a question at this location was answered. */
   refreshBanner() {
-    if (this.nearLoc) this.showNearBanner(this.nearLoc);
+    if (this.rush) this.nearPickupKey = ""; // redrawn on the next frame
+    else if (this.nearLoc) this.showNearBanner(this.nearLoc);
+  }
+
+  // ---------------- Treasure Rush ----------------
+
+  /** Draws, locks, fades and drops resources to match the server, and finds the one the player can pick up. */
+  private updatePickups() {
+    const list = this.opts.controller.pickups();
+    const seen = new Set<string>();
+    let best: PickupView | null = null;
+    let bestD = INTERACT_RADIUS;
+    for (const pk of list) {
+      seen.add(pk.id);
+      let sp = this.pickupSprites.get(pk.id);
+      if (!sp) {
+        if (pk.taken) continue; // already gone before this page drew it
+        sp = this.makePickup(pk);
+        this.pickupSprites.set(pk.id, sp);
+      }
+      if (pk.taken) {
+        if (!sp.gone) {
+          sp.gone = true;
+          sp.lock.setVisible(false);
+          this.tweens.killTweensOf(sp.box);
+          this.tweens.add({ targets: sp.box, alpha: 0, scale: 1.5, y: pk.y - 40, duration: 700, ease: "Quad.easeOut", onComplete: () => sp!.box.setVisible(false) });
+        }
+        continue;
+      }
+      const held = !!pk.holder && pk.holder !== this.opts.controller.mySessionId();
+      if (held && sp.holderName !== pk.holderName) {
+        sp.holderName = pk.holderName;
+        sp.lockText.setText(pk.holderName);
+        const w = Math.max(64, sp.lockText.width + 52);
+        sp.lockBg.clear();
+        sp.lockBg.fillStyle(0x3c4043, 0.92).fillRoundedRect(-w / 2, -20, w, 40, 20);
+        sp.lockText.setX(12);
+        (sp.lock.list[1] as Phaser.GameObjects.Text).setX(-w / 2 + 20);
+      }
+      sp.lock.setVisible(held);
+      sp.box.setAlpha(pk.tried ? 0.4 : held ? 0.75 : 1);
+      const d = Math.hypot(this.pos.x - pk.x, this.pos.y - pk.y);
+      if (d <= bestD) {
+        best = pk;
+        bestD = d;
+      }
+    }
+    for (const [id, sp] of this.pickupSprites) {
+      if (!seen.has(id)) {
+        sp.box.destroy();
+        this.pickupSprites.delete(id);
+      }
+    }
+    const key = best ? `${best.id}|${best.holder}|${best.tried}|${this.opts.controller.treasureLocked()}` : "";
+    if (key !== this.nearPickupKey) {
+      this.nearPickupKey = key;
+      this.nearPickup = best;
+      this.showPickupBanner(best);
+    }
+  }
+
+  private makePickup(pk: PickupView): PickupSprite {
+    const shadow = this.add.ellipse(0, 34, 70, 18, 0x000000, 0.22);
+    const glow = this.add.circle(0, 0, 46, pk.type === "treasure" ? 0xfff3b0 : 0xffffff, 0.75).setStrokeStyle(3, pk.type === "treasure" ? 0xd4a017 : 0xffffff, 0.9);
+    const icon = this.add.image(0, -2, `icon-${pk.type}`).setScale(0.62);
+    // 1, 2 or 3 stars for fundamental, medium, hard
+    const n = pk.level + 1;
+    const starW = 22;
+    const pillW = n * starW + 14;
+    const starBg = this.add.graphics();
+    starBg.fillStyle(0x1f2a5c, 0.9).fillRoundedRect(-pillW / 2, 40, pillW, 26, 13);
+    const stars = this.add
+      .text(0, 53, "★".repeat(n), { fontFamily: FONT, fontSize: "20px", color: "#ffd54a" })
+      .setOrigin(0.5)
+      .setResolution(2);
+    const lockBg = this.add.graphics();
+    const lockIcon = this.add.text(0, 0, "🔒", { fontFamily: FONT, fontSize: "20px" }).setOrigin(0.5).setResolution(2);
+    const lockText = this.add
+      .text(12, 0, "", { fontFamily: FONT, fontSize: "18px", fontStyle: "bold", color: "#ffffff" })
+      .setOrigin(0.5)
+      .setResolution(2);
+    // Who is answering it: a tag under the stars, above the players so their name tags don't cover it
+    const lock = this.add.container(pk.x, pk.y + 92, [lockBg, lockIcon, lockText]).setDepth(11).setVisible(false);
+    const box = this.add.container(pk.x, pk.y, [shadow, glow, icon, starBg, stars]).setDepth(5);
+    box.once(Phaser.GameObjects.Events.DESTROY, () => lock.destroy());
+    box.setSize(96, 96).setInteractive({ useHandCursor: true });
+    box.on("pointerdown", () => {
+      if (this.inputOn && this.opts.controller.phase() === "playing") this.opts.controller.requestOpen(pk.id);
+    });
+    // Dropped in: a little bounce (the second wave falls in while everyone watches)
+    box.setScale(0);
+    this.tweens.add({ targets: box, scale: 1, duration: 450, ease: "Back.easeOut", delay: Math.random() * 300 });
+    return { box, lock, lockText, lockBg, holderName: "", gone: false };
+  }
+
+  private showPickupBanner(pk: PickupView | null) {
+    if (!pk) {
+      this.nearBanner.setVisible(false);
+      return;
+    }
+    const map = this.opts.map;
+    this.nearBannerText.setText(`${typeName(map, pk.type)} · ${LEVEL_WORDS[pk.level]}`);
+    const mine = pk.holder === this.opts.controller.mySessionId();
+    const locked = pk.type === "treasure" && this.opts.controller.treasureLocked();
+    this.nearBannerHint.setText(
+      pk.tried
+        ? "You already tried this one"
+        : pk.holder && !mine
+          ? `${pk.holderName} is answering it`
+          : locked
+            ? "Locked: living points are 0"
+            : "Press E · one try",
+    );
+    const w = Math.max(this.nearBannerText.width, this.nearBannerHint.width) + 36;
+    const h = 74;
+    const treasure = pk.type === "treasure";
+    this.nearBannerBg.clear();
+    this.nearBannerBg.fillStyle(0x000000, 0.18);
+    this.nearBannerBg.fillRoundedRect(-w / 2 + 2, -h / 2 + 3, w, h, 14);
+    this.nearBannerBg.fillStyle(treasure ? 0xfff3b0 : 0xffffff, 1);
+    this.nearBannerBg.lineStyle(3, treasure ? 0xd4a017 : 0x2f6fd8, 1);
+    this.nearBannerBg.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
+    this.nearBannerBg.strokeRoundedRect(-w / 2, -h / 2, w, h, 14);
+    // Above the resource, or below it near the top edge of the map
+    const y = pk.y - 120 < 50 ? pk.y + 130 : pk.y - 120;
+    this.nearBanner.setPosition(pk.x, y);
+    this.nearBanner.setVisible(true);
   }
 
   private fitZoom() {
