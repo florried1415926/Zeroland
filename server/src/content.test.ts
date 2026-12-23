@@ -58,8 +58,8 @@ assert.deepEqual(anglesIn("11π/6 and 17π/4"), [330, 45], "a longer number isn'
 assert.deepEqual(checkSettings(DEFAULT_SETTINGS).errors, []);
 const bad = (patch: object) => checkSettings({ ...clone(DEFAULT_SETTINGS), ...patch }).errors.join(" ");
 assert.match(bad({ checkpointSeconds: [120, 360, 240] }), /in order/);
-assert.match(bad({ checkpointSeconds: [120, 240, 410] }), /Checkpoint 3 \(0:10\) must come before the teleport \(0:15\)/);
-assert.match(bad({ warningSeconds: 410 }), /warning \(0:10\) must come before the teleport/);
+assert.match(bad({ checkpointSeconds: [120, 240, 418] }), /Checkpoint 3 \(0:02\) must come before the teleport \(0:05\)/);
+assert.match(bad({ warningSeconds: 418 }), /warning \(0:02\) must come before the teleport/);
 assert.match(bad({ teleportSeconds: 420 }), /teleport must be a clock time during the match/);
 assert.match(bad({ supplyPenalty: -1 }), /Supply penalty/);
 assert.match(bad({ startingLiving: 2.5 }), /Starting living points/);

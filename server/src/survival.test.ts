@@ -87,10 +87,13 @@ assert.deepEqual([...S(careless).checkpointsLeftMs], [8000, 5000]);
 }
 
 // Checkpoints 2 (0:08) and 3 with the shelter check (0:05)
-await sleep(6400 - 3600);
+// Waits for the checkpoint messages rather than a fixed time, so a busy machine doesn't break the test
+const until = async (ok: () => boolean, ms: number) => { for (const end = Date.now() + ms; !ok() && Date.now() < end; ) await sleep(50); };
+await until(() => cpCareless.length >= 2 && cpPrepared.length >= 2 && cpSheltered.length >= 2, 6000);
 assert.equal(cpCareless.length, 2);
 assert.equal(cpCareless[1].living, 4);
-await sleep(9400 - 6400);
+await until(() => cpCareless.length >= 3 && cpPrepared.length >= 3 && cpSheltered.length >= 3, 6000);
+await sleep(100);
 assert.equal(cpCareless.length, 3);
 // Supply −3 (4 → 1), then shelter −3, but living never goes below 0
 assert.deepEqual(cpCareless[2], { clock: "0:05", usedSupply: false, supplyLoss: 3, shelterLoss: 1, shelterOk: false, living: 0, treasureLocked: true });

@@ -89,6 +89,8 @@ interface LobbyPlayer {
   connected: boolean;
   /** After a match: pressed "Play again" and is waiting in the lobby */
   inLobby: boolean;
+  /** Living + treasure, for the live top 3 */
+  total: number;
 }
 
 // The page remembers the current match so a student who reloads or reopens the tab
@@ -210,7 +212,7 @@ function readView(room: Room): View {
   const s = room.state as any;
   const players: LobbyPlayer[] = [];
   s.players?.forEach((p: any, id: string) =>
-    players.push({ id, name: p.name, color: p.color, joinOrder: p.joinOrder, connected: p.connected !== false, inLobby: !!p.inLobby }),
+    players.push({ id, name: p.name, color: p.color, joinOrder: p.joinOrder, connected: p.connected !== false, inLobby: !!p.inLobby, total: (p.living ?? 0) + (p.treasure ?? 0) }),
   );
   players.sort((a, b) => a.joinOrder - b.joinOrder);
   const me = s.players?.get(room.sessionId);
@@ -909,6 +911,7 @@ export default function GameApp() {
       )}
 
       {me && view.phase !== "ceremony" && (
+        <div className="hud-right">
         <div className="hud hud-score">
           <div className="score-row">
             <span className="score-label">Living</span>
@@ -940,6 +943,8 @@ export default function GameApp() {
               🔒 {words(mapFor(view)).Treasure} locked: answer a {words(mapFor(view)).food}, {words(mapFor(view)).water} or {words(mapFor(view)).shelter} question
             </div>
           )}
+        </div>
+        <TopThree view={view} myId={roomRef.current?.sessionId ?? ""} />
         </div>
       )}
 
@@ -1218,6 +1223,28 @@ function Confetti() {
             transform: `rotate(${p.rotate}deg)`,
           }}
         />
+      ))}
+    </div>
+  );
+}
+
+/** The live top 3 under the score box: everyone in the match ranked by living + treasure; ties share a rank.
+ *  Always 3 rows at most, whether or not this player is among them. */
+function TopThree({ view, myId }: { view: View; myId: string }) {
+  const playing = view.players.filter((p) => !p.inLobby);
+  if (playing.length === 0) return null;
+  const sorted = [...playing].sort((a, b) => b.total - a.total || a.joinOrder - b.joinOrder);
+  const rows = sorted.slice(0, 3).map((p) => ({ ...p, rank: 1 + playing.filter((o) => o.total > p.total).length }));
+  return (
+    <div className="hud hud-top3">
+      <div className="top3-title">🏆 Top 3 right now</div>
+      {rows.map((p) => (
+        <div key={p.id} className={`top3-row ${p.id === myId ? "top3-me" : ""}`}>
+          <span className={`top3-rank top3-rank-${Math.min(p.rank, 3)}`}>{p.rank}</span>
+          <span className="top3-dot" style={{ background: hex(p.color) }} />
+          <span className="top3-name">{p.id === myId ? `${p.name} (you)` : p.name}</span>
+          <span className="top3-score">{p.total}</span>
+        </div>
       ))}
     </div>
   );

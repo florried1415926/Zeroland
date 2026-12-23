@@ -43,8 +43,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   supplyPenalty: 3,
   shelterCheckSeconds: 6 * 60, // clock shows 1:00
   shelterPenalty: 3,
-  warningSeconds: 6 * 60, // clock shows 1:00
-  teleportSeconds: 6 * 60 + 45, // clock shows 0:15
+  warningSeconds: 6 * 60 + 40, // clock shows 0:20
+  teleportSeconds: 6 * 60 + 55, // clock shows 0:05
   ceremonyGatherSeconds: 5,
   ceremonyRevealSeconds: 10,
 };
